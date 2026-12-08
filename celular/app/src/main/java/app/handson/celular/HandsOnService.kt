@@ -446,10 +446,13 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
     override fun dedoMover(x: Float, y: Float) { principal.post { dedo.mover(x, y) } }
     override fun dedoSubir() { principal.post { dedo.subir() } }
 
-    override fun volumeMais() {
+    override fun volume(degraus: Int) {
         principal.post {
             val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+            val dir = if (degraus > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+            repeat(kotlin.math.min(kotlin.math.abs(degraus), 5)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+            }
         }
     }
 
@@ -538,7 +541,8 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 "ligar" -> ligar()
                 "recentes" -> recentes()
                 "voltar" -> voltarAoApp()
-                "volume" -> volumeMais()
+                "volume" -> volume(1)
+                "volume_menos" -> volume(-1)
                 "rolar" -> {
                     val x = t.x / 2f; val y0 = t.y * 0.75f
                     principal.post { dedo.descer(x, y0) }

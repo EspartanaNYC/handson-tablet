@@ -68,7 +68,7 @@ class OverlayView(context: Context) : View(context) {
         }
         val nome = when (p.pose) {
             "dois" -> "Rolando"
-            "mindinho" -> if (agora - p.volumeEm < 0.5) "Volume +" else "Volume"
+            "mindinho" -> if (agora - p.volumeEm < 0.5) (if (p.volumeDir > 0) "Volume +" else "Volume −") else "Volume: suba ou desça a mão"
             "punho" -> "Apps abertos"
             "mao" -> if (p.podeVoltar) "Voltando…" else null
             else -> null

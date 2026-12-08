@@ -31,7 +31,7 @@ val GUIA_GESTOS = listOf(
     CartaoGesto("☝️", "Indicador apontando", "Mover o cursor", "Mexa a mão inteira, sem pressa"),
     CartaoGesto("🤏", "Polegar + indicador", "Clique", "Encoste o polegar no indicador e solte"),
     CartaoGesto("✌️", "Indicador + dedo do meio", "Rolar (roda do mouse apertada)", "A página acompanha a mão: suba, desça ou vá para o lado"),
-    CartaoGesto("🤙", "Só o mindinho", "Aumentar o volume", "Segurando, continua aumentando"),
+    CartaoGesto("🤙", "Só o mindinho", "Volume", "Suba a mão = mais alto · desça a mão = mais baixo"),
     CartaoGesto("✊", "Fechar a mão", "Mostrar os apps abertos", "Para escolher outro: aponte e clique nele"),
     CartaoGesto("🖐", "Abrir a mão (depois de fechar)", "Voltar ao app", "Volta para o app em que você estava"),
 )

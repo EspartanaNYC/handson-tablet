@@ -20,7 +20,7 @@ Baixe no celular: **https://github.com/EspartanaNYC/handson-tablet/releases/down
 | ☝️ Indicador apontando | Move o cursor |
 | 🤏 Polegar + indicador (encosta e solta) | Clique |
 | ✌️ Indicador + dedo do meio | Rolar, como a roda do mouse apertada: a página acompanha a mão |
-| 🤙 Só o mindinho | Aumenta o volume (segurando, continua aumentando) |
+| 🤙 Só o mindinho | Volume: suba a mão = mais alto, desça a mão = mais baixo |
 | ✊ Fechar a mão | Mostra todos os apps abertos |
 | 🖐 Abrir a mão (depois de fechar) | Volta para o app em que você estava |
 

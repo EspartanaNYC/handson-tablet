@@ -88,7 +88,7 @@ class GestosTest {
         override fun dedoDescer(x: Float, y: Float) { eventos += "descer" }
         override fun dedoMover(x: Float, y: Float) { eventos += "mover" }
         override fun dedoSubir() { eventos += "subir" }
-        override fun volumeMais() { eventos += "volume" }
+        override fun volume(degraus: Int) { repeat(kotlin.math.abs(degraus)) { eventos += if (degraus > 0) "volume+" else "volume-" } }
         override fun recentes() { eventos += "recentes" }
         override fun voltarAoApp() { eventos += "voltar" }
         override fun som(nome: String) {}
@@ -161,12 +161,18 @@ class GestosTest {
     }
 
     @Test
-    fun mindinhoAumentaOVolume() {
+    fun mindinhoSubindoAumentaODescendoDiminui() {
         filmar(0.3) { apontar() }
-        filmar(1.5) { mindinho() }
-        filmar(0.3) { apontar() }
-        assertEquals("segurando 1,5 s: 3 degraus de volume", 3, acoes.conta("volume"))
-        assertEquals(acoes.eventos.size, acoes.conta("volume"))
+        filmar(0.4) { mindinho(0.5, 0.5) }
+        assertTrue("parado não mexe no volume: ${acoes.eventos}", acoes.eventos.isEmpty())
+        filmar(0.6) { k -> mindinho(0.5, 0.5 - 0.10 * k) }          // sobe a mão ~2 degraus
+        filmar(0.3) { mindinho(0.5, 0.40) }
+        assertEquals("subindo a mão: 2 degraus para cima", 2, acoes.conta("volume+"))
+        filmar(0.9) { k -> mindinho(0.5, 0.40 + 0.20 * k) }         // desce a mão ~4 degraus
+        filmar(0.3) { mindinho(0.5, 0.60) }
+        assertEquals("descendo a mão: 4 degraus para baixo", 4, acoes.conta("volume-"))
+        filmar(0.3) { apontar(0.5, 0.60) }
+        assertEquals(6, acoes.eventos.size)
     }
 
     @Test

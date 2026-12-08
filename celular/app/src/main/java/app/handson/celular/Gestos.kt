@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 //   ☝️  Indicador apontando ........ move o cursor
 //   🤏  Polegar + indicador ........ clique (toque na tela)
 //   ✌️  Indicador + dedo do meio ... roda do mouse apertada: a página acompanha a mão
-//   🤙  Só o mindinho .............. aumenta o volume (segurando, continua aumentando)
+//   🤙  Só o mindinho .............. volume: suba a mão = mais alto, desça a mão = mais baixo
 //   ✊  Fechar a mão ................ mostra todos os apps abertos
 //   🖐  Abrir a mão ................. volta para o app em que você estava
 //
@@ -29,7 +29,7 @@ interface Acoes {
     fun dedoDescer(x: Float, y: Float)            // o dedo virtual encosta na tela
     fun dedoMover(x: Float, y: Float)             // ... desliza (segue a mão)
     fun dedoSubir()                               // ... solta
-    fun volumeMais()
+    fun volume(degraus: Int)                      // > 0 aumenta, < 0 diminui
     fun recentes()                                // mostra os apps abertos
     fun voltarAoApp()                             // sai dos apps abertos e volta ao app de antes
     fun som(nome: String)
@@ -59,7 +59,7 @@ object Ajustes {
     const val DEDO_BASE_ENTRA = 55.0
     const val DEDO_BASE_SAI = 78.0
 
-    const val VOLUME_REPETE = 0.6      // s entre um degrau de volume e o próximo (mindinho segurado)
+    const val VOLUME_PASSO = 0.045     // o quanto subir/descer a mão (fração da imagem) para 1 degrau de volume
     const val RECENTES_PAUSA = 1.5     // s antes de poder abrir os apps de novo
     const val VOLTAR_JANELA = 30.0     // s depois de fechar a mão em que abrir a mão ainda volta ao app
 }
@@ -70,7 +70,7 @@ val POSE_TEMPO = mapOf(
 )
 
 val NOMES_POSE = mapOf(
-    "mouse" to "Cursor", "dois" to "Rolando", "mindinho" to "Volume +",
+    "mouse" to "Cursor", "dois" to "Rolando", "mindinho" to "Volume",
     "punho" to "Apps abertos", "mao" to "Mão aberta"
 )
 
@@ -196,6 +196,7 @@ class Painel {
     @Volatile var dedoY = -1f
     @Volatile var dedoAtivo = false
     @Volatile var volumeEm = -10.0
+    @Volatile var volumeDir = 0
     @Volatile var podeVoltar = false           // apps abertos na tela: abrir a mão volta ao app
     @Volatile var agora = 0.0
 }
@@ -235,7 +236,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     private var rolando = false
 
     // volume, apps abertos e voltar
-    private var volumeProximo = 0.0
+    private var volY: Double? = null
     private var punhoFeito = false
     private var recentesEm = -100.0
     private var podeVoltarAte = -1.0
@@ -286,7 +287,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         when (pose) {
             "mouse" -> { moverCursor(g, t, mover = true); pinca(g, t) }
             "dois" -> { moverCursor(g, t, mover = false); rolar(g, t) }
-            "mindinho" -> { moverCursor(g, t, mover = false); volume(t) }
+            "mindinho" -> { moverCursor(g, t, mover = false); volume(g, t) }
             "punho" -> { moverCursor(g, t, mover = false); punho(t) }
             "mao" -> { moverCursor(g, t, mover = false); maoAberta(t) }
             else -> moverCursor(g, t, mover = false)
@@ -298,7 +299,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         if (antes == "mouse" && apertado && pose != "mouse") soltarPinca(t)
         if (antes == "dois" && rolando) pararRolagem()
         when (pose) {
-            "mindinho" -> volumeProximo = t
+            "mindinho" -> volY = null
             "punho" -> punhoFeito = false
             "mao" -> maoFeita = false
             "dois" -> rolRef = null
@@ -461,13 +462,15 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         painel.dedoAtivo = false
     }
 
-    // ── só o mindinho: aumenta o volume; segurando, continua aumentando ──
-    private fun volume(t: Double) {
-        if (t >= volumeProximo) {
-            acoes.volumeMais()
+    // ── só o mindinho: subir a mão aumenta o volume, descer diminui ──
+    private fun volume(g: Analise, t: Double) {
+        val y0 = volY ?: run { volY = g.ancoraY; return }
+        val degraus = ((y0 - g.ancoraY) / Ajustes.VOLUME_PASSO).toInt()
+        if (degraus != 0) {
+            acoes.volume(degraus)
             acoes.som("tique")
-            painel.volumeEm = t
-            volumeProximo = t + Ajustes.VOLUME_REPETE
+            volY = y0 - degraus * Ajustes.VOLUME_PASSO
+            painel.volumeEm = t; painel.volumeDir = if (degraus > 0) 1 else -1
         }
     }
 

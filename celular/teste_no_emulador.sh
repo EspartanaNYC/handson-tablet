@@ -49,9 +49,11 @@ cat telas/apps.txt
 vol() { adb logcat -d -s vol.Events | tr -d '\r' | grep "level_changed STREAM_MUSIC" | tail -1 | grep -o "STREAM_MUSIC [0-9]*"; }
 V0=$(vol)
 T volume; sleep 1; T volume; sleep 1
+V_MEIO=$(vol)
+T volume_menos; sleep 1
 adb exec-out screencap -p > telas/08_volume.png
 V1=$(vol)
-echo "antes: $V0" > telas/volume.txt; echo "depois: $V1" >> telas/volume.txt
+echo "antes: $V0" > telas/volume.txt; echo "subiu: $V_MEIO" >> telas/volume.txt; echo "desceu: $V1" >> telas/volume.txt
 cat telas/volume.txt
 sleep 4
 
@@ -67,6 +69,6 @@ FALHA=0
 if grep -q "FATAL EXCEPTION" telas/logcat.txt; then echo "O APP FECHOU SOZINHO (crash)"; FALHA=1; fi
 grep "APPS ABERTOS" telas/apps.txt | grep -qi "settings" && { echo "A tela de apps abertos não apareceu"; FALHA=1; }
 grep "VOLTOU" telas/apps.txt | grep -qi "settings" || { echo "Não voltou para Configurações"; FALHA=1; }
-[ -n "$V1" ] && [ "$V0" != "$V1" ] || { echo "O volume não mudou"; FALHA=1; }
+[ -n "$V_MEIO" ] && [ -n "$V1" ] && [ "$V_MEIO" != "$V1" ] || { echo "O volume não subiu e desceu"; FALHA=1; }
 [ $FALHA = 0 ] && echo "Tudo certo"
 exit $FALHA
