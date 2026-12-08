@@ -46,7 +46,7 @@ T estado
 cat telas/apps.txt
 
 # volume: o mindinho aumenta
-vol() { adb shell dumpsys audio | tr -d '\r' | grep -A4 -- "- STREAM_MUSIC:" | grep -m1 "Current"; }
+vol() { adb logcat -d -s vol.Events | tr -d '\r' | grep "level_changed STREAM_MUSIC" | tail -1 | grep -o "STREAM_MUSIC [0-9]*"; }
 V0=$(vol)
 T volume; sleep 1; T volume; sleep 1
 adb exec-out screencap -p > telas/08_volume.png
@@ -67,6 +67,6 @@ FALHA=0
 if grep -q "FATAL EXCEPTION" telas/logcat.txt; then echo "O APP FECHOU SOZINHO (crash)"; FALHA=1; fi
 grep "APPS ABERTOS" telas/apps.txt | grep -qi "settings" && { echo "A tela de apps abertos não apareceu"; FALHA=1; }
 grep "VOLTOU" telas/apps.txt | grep -qi "settings" || { echo "Não voltou para Configurações"; FALHA=1; }
-[ -n "$V0" ] && [ "$V0" != "$V1" ] || { echo "O volume não mudou"; FALHA=1; }
+[ -n "$V1" ] && [ "$V0" != "$V1" ] || { echo "O volume não mudou"; FALHA=1; }
 [ $FALHA = 0 ] && echo "Tudo certo"
 exit $FALHA
