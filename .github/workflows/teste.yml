@@ -3,6 +3,7 @@ name: Testar o app num tablet virtual
 on:
   push:
     branches: [main]
+    paths-ignore: ["celular/**", ".github/workflows/celular-*.yml"]
   workflow_dispatch:
 
 permissions:

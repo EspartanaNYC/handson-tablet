@@ -1,5 +1,7 @@
 # HandsOn para tablet Android
 
+> 📱 **Versão básica para celular:** veja [celular/LEIA-ME.md](celular/LEIA-ME.md).
+
 Controle o tablet (feito pensando no Samsung Galaxy Tab S7 FE) com gestos na frente da câmera frontal.
 Um **dedo virtual** toca, arrasta e rola a tela seguindo a sua mão, por cima de qualquer app.
 A imagem da câmera é analisada só no próprio tablet: nada é gravado nem enviado.
