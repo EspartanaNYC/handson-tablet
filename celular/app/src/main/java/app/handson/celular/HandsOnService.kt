@@ -368,12 +368,14 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         private var inicioMs = 0L
         private val caminho = ArrayList<PointF>()       // para o plano B (se o sistema não aceitar o modo contínuo)
         private var pendente: PointF? = null           // novo toque esperando o anterior terminar
+        private var falhas = 0                         // interrupções seguidas do modo contínuo
         var semContinuo = false
 
         fun descer(x: Float, y: Float) {
             if (ativo) subir()
             if (enviando && !semContinuo) { pendente = PointF(x, y); return }
             pendente = null
+            if (falhas < 3) semContinuo = false        // uma interrupção (um aviso do sistema) não estraga o resto
             ativo = true; soltar = false; alvo = null
             ultimo = PointF(x, y); inicioMs = SystemClock.uptimeMillis()
             caminho.clear(); caminho.add(PointF(x, y))
@@ -409,13 +411,14 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
             enviando = true
             val ok = dispatchGesture(GestureDescription.Builder().addStroke(s).build(),
                 object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) { enviando = false; depoisDeEnviar() }
+                    override fun onCompleted(gestureDescription: GestureDescription?) { enviando = false; falhas = 0; depoisDeEnviar() }
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         enviando = false
                         pendente?.let { p -> if (!ativo || soltar) { ativo = false; pendente = null; principal.post { descer(p.x, p.y) }; return } }
                         if (ativo && !semContinuo) {
-                            Log.w(TAG, "toque contínuo cancelado: usando o modo simples")
+                            Log.w(TAG, "toque contínuo cancelado: usando o modo simples neste gesto")
                             semContinuo = true
+                            falhas++
                             if (soltar) { planoB(); ativo = false }
                         }
                     }
