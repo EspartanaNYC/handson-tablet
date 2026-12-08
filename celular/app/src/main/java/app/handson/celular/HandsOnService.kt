@@ -522,7 +522,10 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 if (p != "com.android.settings" && p != "android") s += p
             }
         } catch (e: Exception) { Log.w(TAG, "tela inicial", e) }
-        s += "com.android.launcher3"
+        // apps que fazem parte da tela inicial / da tela de apps abertos em celulares comuns
+        s += listOf("com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.google.android.googlequicksearchbox",
+            "com.sec.android.app.launcher", "com.miui.home", "com.mi.android.globallauncher", "com.motorola.launcher3",
+            "com.huawei.android.launcher", "com.oppo.launcher", "net.oneplus.launcher", "com.transsion.hilauncher")
         return s
     }
 

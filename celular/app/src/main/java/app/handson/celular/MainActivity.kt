@@ -170,7 +170,7 @@ fun Tela() {
         val prefs = remember { Config.prefs(ctx) }
         var sons by remember { mutableStateOf(prefs.getBoolean(Config.SONS, true)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text("Sons dos gestos", fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("Sons dos gestos", fontSize = 15.sp, color = Color.White, modifier = Modifier.weight(1f))
             Switch(checked = sons, onCheckedChange = { sons = it; prefs.edit().putBoolean(Config.SONS, it).apply() })
         }
 
@@ -198,8 +198,8 @@ fun Passo(numero: Int, titulo: String, texto: String, feito: Boolean, conteudo: 
         border = BorderStroke(1.dp, if (feito) Verde.copy(alpha = 0.6f) else Ouro.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(if (feito) Verde else Vermelho), contentAlignment = Alignment.Center) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.padding(top = 2.dp).size(34.dp).clip(CircleShape).background(if (feito) Verde else Vermelho), contentAlignment = Alignment.Center) {
                 Text(if (feito) "✓" else "$numero", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
             Spacer(Modifier.width(12.dp))
@@ -218,7 +218,7 @@ fun Deslizador(titulo: String, esquerda: String, direita: String, chave: String)
     val prefs = remember { Config.prefs(ctx) }
     var v by remember { mutableFloatStateOf(prefs.getFloat(chave, 0.5f)) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(titulo, fontSize = 15.sp)
+        Text(titulo, fontSize = 15.sp, color = Color.White)
         Slider(value = v, onValueChange = { v = it }, onValueChangeFinished = { prefs.edit().putFloat(chave, v).apply() })
         Row {
             Text(esquerda, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
