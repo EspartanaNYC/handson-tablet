@@ -269,8 +269,8 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         fun opcoes(d: Delegate) = HandLandmarker.HandLandmarkerOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(d).build())
             .setNumHands(1)
-            .setMinHandDetectionConfidence(0.5f)
-            .setMinHandPresenceConfidence(0.5f)
+            .setMinHandDetectionConfidence(0.4f)       // acha a mão pequena (longe da câmera)
+            .setMinHandPresenceConfidence(0.4f)
             .setMinTrackingConfidence(0.4f)
             .setRunningMode(RunningMode.VIDEO)
             .build()
@@ -296,7 +296,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 val a = ImageAnalysis.Builder()
                     .setResolutionSelector(
                         ResolutionSelector.Builder().setResolutionStrategy(
-                            ResolutionStrategy(Size(480, 360), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                            ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
                         ).build()
                     )
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -367,10 +367,13 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         private var ativo = false
         private var inicioMs = 0L
         private val caminho = ArrayList<PointF>()       // para o plano B (se o sistema não aceitar o modo contínuo)
+        private var pendente: PointF? = null           // novo toque esperando o anterior terminar
         var semContinuo = false
 
         fun descer(x: Float, y: Float) {
             if (ativo) subir()
+            if (enviando && !semContinuo) { pendente = PointF(x, y); return }
+            pendente = null
             ativo = true; soltar = false; alvo = null
             ultimo = PointF(x, y); inicioMs = SystemClock.uptimeMillis()
             caminho.clear(); caminho.add(PointF(x, y))
@@ -395,15 +398,21 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
             if (!enviando) proximo()
         }
 
-        fun cancelar() { ativo = false; soltar = false; traco = null; alvo = null }
+        fun cancelar() { ativo = false; soltar = false; traco = null; alvo = null; pendente = null }
+
+        private fun depoisDeEnviar() {
+            val p = pendente
+            if (p != null && !ativo) { pendente = null; descer(p.x, p.y) } else proximo()
+        }
 
         private fun enviar(s: GestureDescription.StrokeDescription) {
             enviando = true
             val ok = dispatchGesture(GestureDescription.Builder().addStroke(s).build(),
                 object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) { enviando = false; proximo() }
+                    override fun onCompleted(gestureDescription: GestureDescription?) { enviando = false; depoisDeEnviar() }
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         enviando = false
+                        pendente?.let { p -> if (!ativo || soltar) { ativo = false; pendente = null; principal.post { descer(p.x, p.y) }; return } }
                         if (ativo && !semContinuo) {
                             Log.w(TAG, "toque contínuo cancelado: usando o modo simples")
                             semContinuo = true
@@ -417,14 +426,17 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         private fun proximo() {
             val s = traco ?: return
             if (!ativo) return
-            val destino = alvo ?: ultimo
+            val destino = alvo
             alvo = null
-            val p = Path().apply { moveTo(ultimo.x, ultimo.y); lineTo(destino.x + 0.01f, destino.y) }
-            val fim = soltar
-            val novo = try { s.continueStroke(p, 0, if (fim) 20 else 30, !fim) } catch (e: Exception) {
+            // ao soltar: primeiro termina o movimento; depois segura parado um instante e só então levanta
+            // (assim a página não sai "escorregando" sozinha)
+            val fim = soltar && destino == null
+            val ponto = destino ?: ultimo
+            val p = Path().apply { moveTo(ultimo.x, ultimo.y); lineTo(ponto.x + 0.01f, ponto.y) }
+            val novo = try { s.continueStroke(p, 0, if (fim) 110 else 30, !fim) } catch (e: Exception) {
                 Log.w(TAG, "continueStroke", e); semContinuo = true; if (fim) { planoB(); ativo = false }; return
             }
-            ultimo = PointF(destino.x + 0.01f, destino.y)
+            ultimo = PointF(ponto.x + 0.01f, ponto.y)
             if (fim) { ativo = false; traco = null } else traco = novo
             enviar(novo)
         }
@@ -441,6 +453,13 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
     }
 
     // ───────────────────────── ações (Acoes) ─────────────────────────
+
+    override fun toque(x: Float, y: Float) {
+        principal.post {
+            val p = Path().apply { moveTo(x, y) }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 45)).build(), null, principal)
+        }
+    }
 
     override fun dedoDescer(x: Float, y: Float) { principal.post { dedo.descer(x, y) } }
     override fun dedoMover(x: Float, y: Float) { principal.post { dedo.mover(x, y) } }
@@ -541,6 +560,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 "ligar" -> ligar()
                 "recentes" -> recentes()
                 "voltar" -> voltarAoApp()
+                "toque" -> toque(t.x / 2f, t.y * 0.45f)
                 "volume" -> volume(1)
                 "volume_menos" -> volume(-1)
                 "rolar" -> {

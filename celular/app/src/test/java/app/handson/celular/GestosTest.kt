@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Random
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -17,7 +18,7 @@ class GestosTest {
     enum class Dedo { ESTICADO, DOBRADO, PINCA }
     enum class Polegar { DOBRADO, ABERTO, PINCA }
 
-    private val ESCALA = 2.2          // metros -> fração da imagem (palma ocupa ~20% da altura)
+    private var ESCALA = 2.2          // metros -> fração da imagem (palma ocupa ~20% da altura); menor = mão mais longe
     private val ASPECTO = 0.75        // imagem em pé (480 x 640)
 
     /** Monta os 21 pontos da mão (imagem e mundo). (cx, cy) = onde fica o centro da palma na imagem. */
@@ -85,8 +86,10 @@ class GestosTest {
     /** Guarda o que o leitor pediu para o celular fazer. */
     class Gravador : Acoes {
         val eventos = mutableListOf<String>()
+        val movidos = mutableListOf<FloatArray>()
+        override fun toque(x: Float, y: Float) { eventos += "toque" }
         override fun dedoDescer(x: Float, y: Float) { eventos += "descer" }
-        override fun dedoMover(x: Float, y: Float) { eventos += "mover" }
+        override fun dedoMover(x: Float, y: Float) { eventos += "mover"; movidos += floatArrayOf(x, y) }
         override fun dedoSubir() { eventos += "subir" }
         override fun volume(degraus: Int) { repeat(kotlin.math.abs(degraus)) { eventos += if (degraus > 0) "volume+" else "volume-" } }
         override fun recentes() { eventos += "recentes" }
@@ -101,7 +104,8 @@ class GestosTest {
 
     @Before
     fun preparar() {
-        Ajustes.alcance = 0.60; Ajustes.suaveMin = 0.6; Ajustes.rolagemGanho = 2.4
+        Ajustes.sensibilidade = 0.8; Ajustes.suaveMin = 1.3; Ajustes.rolagem = 1.5
+        ESCALA = 2.2
         acoes = Gravador()
         leitor = Leitor(acoes, 1080, 2400)
         leitor.aspectoImagem = ASPECTO
@@ -135,8 +139,8 @@ class GestosTest {
         val x0 = leitor.painel.cursorX; val y0 = leitor.painel.cursorY
         filmar(0.5) { k -> apontar(0.45 + 0.12 * k, 0.45 + 0.12 * k) }
         filmar(0.3) { apontar(0.57, 0.57) }
-        assertTrue("o cursor devia ir para a direita (${leitor.painel.cursorX} vs $x0)", leitor.painel.cursorX - x0 > 150)
-        assertTrue("o cursor devia descer (${leitor.painel.cursorY} vs $y0)", leitor.painel.cursorY - y0 > 150)
+        assertTrue("o cursor devia ir para a direita (${leitor.painel.cursorX} vs $x0)", leitor.painel.cursorX - x0 > 250)
+        assertTrue("o cursor devia descer (${leitor.painel.cursorY} vs $y0)", leitor.painel.cursorY - y0 > 250)
         assertTrue("apontar não deve tocar na tela: ${acoes.eventos}", acoes.eventos.isEmpty())
     }
 
@@ -145,19 +149,74 @@ class GestosTest {
         filmar(0.5) { apontar() }
         filmar(0.25) { pinca() }
         filmar(0.4) { apontar() }
+        assertEquals(listOf("toque"), acoes.eventos)
+    }
+
+    @Test
+    fun pincaSeguradaEToqueLongo() {
+        filmar(0.5) { apontar() }
+        filmar(0.9) { pinca() }
+        filmar(0.4) { apontar() }
         assertEquals(listOf("descer", "subir"), acoes.eventos)
+    }
+
+    @Test
+    fun pincaComMovimentoArrasta() {
+        filmar(0.5) { apontar() }
+        filmar(0.2) { pinca() }
+        filmar(0.5) { k -> pinca(0.5 + 0.12 * k, 0.5) }
+        filmar(0.2) { pinca(0.62, 0.5) }
+        filmar(0.4) { apontar(0.62, 0.5) }
+        assertEquals("descer", acoes.eventos.first())
+        assertTrue("o dedo devia acompanhar a mão: ${acoes.eventos}", acoes.conta("mover") >= 5)
+        assertEquals("subir", acoes.eventos.last())
+        assertEquals(0, acoes.conta("toque"))
+    }
+
+    @Test
+    fun maoParadaTremendoNaoMexeOCursor() {
+        val r = Random(7)
+        filmar(0.5) { apontar() }
+        val x0 = leitor.painel.cursorX; val y0 = leitor.painel.cursorY
+        filmar(3.0) { apontar(0.5 + (r.nextDouble() - 0.5) * 0.004, 0.5 + (r.nextDouble() - 0.5) * 0.004) }
+        val mexeu = kotlin.math.hypot((leitor.painel.cursorX - x0).toDouble(), (leitor.painel.cursorY - y0).toDouble())
+        assertTrue("tremor mexeu o cursor $mexeu px", mexeu < 10)
+    }
+
+    /** Anda a mesma distância "de verdade" (em centímetros) com a mão a uma certa distância da câmera. */
+    private fun andarCursor(escala: Double): Double {
+        preparar()
+        ESCALA = escala
+        val f = escala / 2.2              // a mesma mão, mais perto (f > 1) ou mais longe (f < 1)
+        filmar(0.5) { apontar(0.5, 0.5) }
+        val y0 = leitor.painel.cursorY
+        filmar(0.5) { k -> apontar(0.5, 0.5 + 0.05 * f * k) }
+        filmar(0.4) { apontar(0.5, 0.5 + 0.05 * f) }
+        return (leitor.painel.cursorY - y0).toDouble()
+    }
+
+    @Test
+    fun mesmoGestoPertoOuLongeAndaIgual() {
+        val perto = andarCursor(3.5)       // palma ocupando ~1/3 da imagem (uns 20 cm)
+        val meio = andarCursor(2.2)
+        val longe = andarCursor(0.55)      // palma pequenininha (quase 1 metro)
+        assertTrue("o cursor devia andar ($meio px)", meio > 200)
+        assertTrue("perto andou $perto e no meio $meio", perto / meio in 0.85..1.18)
+        assertTrue("longe andou $longe e no meio $meio", longe / meio in 0.85..1.18)
     }
 
     @Test
     fun doisDedosRolamAPagina() {
         filmar(0.3) { apontar() }
         filmar(0.3) { doisDedos() }
-        filmar(0.6) { k -> doisDedos(0.5, 0.5 + 0.12 * k) }
-        filmar(0.3) { apontar(0.5, 0.62) }
+        filmar(0.6) { k -> doisDedos(0.5 + 0.015 * k, 0.5 + 0.08 * k) }     // desce, com a mão torta um pouquinho
+        filmar(0.3) { apontar(0.515, 0.58) }
         assertEquals("descer", acoes.eventos.first())
         assertTrue("a página devia acompanhar a mão: ${acoes.eventos}", acoes.conta("mover") >= 5)
         assertEquals("subir", acoes.eventos.last())
         assertEquals(0, acoes.conta("recentes"))
+        val xs = acoes.movidos.map { it[0] }.distinct()
+        assertEquals("rolagem vertical não anda para os lados: $xs", 1, xs.size)
     }
 
     @Test
@@ -220,6 +279,10 @@ class GestosTest {
     fun perderAMaoSoltaODedo() {
         filmar(0.3) { apontar() }
         filmar(0.3) { pinca() }
+        filmar(0.5) { null }
+        assertTrue("sumiu no meio da pinça: não clica (${acoes.eventos})", acoes.eventos.isEmpty())
+        filmar(0.3) { apontar() }
+        filmar(0.8) { pinca() }              // toque longo e a mão some: o dedo solta
         filmar(0.5) { null }
         assertEquals(listOf("descer", "subir"), acoes.eventos)
         assertTrue(!leitor.painel.maoVista)

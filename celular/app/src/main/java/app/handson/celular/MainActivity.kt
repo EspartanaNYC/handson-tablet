@@ -181,7 +181,8 @@ fun Tela() {
                 Text("Para funcionar bem", color = Ouro, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 listOf(
                     "Celular em pé num suporte, com a câmera da frente virada para você.",
-                    "Mão a uns 30–50 cm do celular, de frente para a câmera.",
+                    "Funciona de perto (uns 20 cm) até cerca de 1 metro: a mão inteira precisa aparecer na câmera.",
+                    "O cursor anda como um mouse: se chegar na borda, recolha a mão e continue.",
                     "Luz de frente para você; evite janela clara atrás.",
                     "Mexa a mão com calma; para clicar, encoste o polegar no indicador e solte.",
                 ).forEach { Text("•  $it", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp)) }
