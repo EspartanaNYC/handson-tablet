@@ -1,0 +1,221 @@
+package app.handson.celular
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Testes do leitor de gestos com mãos simuladas em 3D (os mesmos 21 pontos que o MediaPipe entrega).
+ * Cada teste "filma" a mão a 30 quadros por segundo e confere o que o celular faria.
+ */
+class GestosTest {
+
+    enum class Dedo { ESTICADO, DOBRADO, PINCA }
+    enum class Polegar { DOBRADO, ABERTO, PINCA }
+
+    private val ESCALA = 2.2          // metros -> fração da imagem (palma ocupa ~20% da altura)
+    private val ASPECTO = 0.75        // imagem em pé (480 x 640)
+
+    /** Monta os 21 pontos da mão (imagem e mundo). (cx, cy) = onde fica o centro da palma na imagem. */
+    private fun mao(ind: Dedo, med: Dedo, anel: Dedo, min: Dedo, pol: Polegar, cx: Double = 0.5, cy: Double = 0.5): Analise {
+        val q = arrayOfNulls<DoubleArray>(21)
+        q[0] = doubleArrayOf(0.0, 0.0, 0.0)
+        val bases = listOf(doubleArrayOf(-0.025, -0.085, 0.0), doubleArrayOf(-0.003, -0.09, 0.0),
+            doubleArrayOf(0.017, -0.085, 0.0), doubleArrayOf(0.035, -0.075, 0.0))
+        val compr = listOf(doubleArrayOf(0.040, 0.025, 0.020), doubleArrayOf(0.045, 0.028, 0.022),
+            doubleArrayOf(0.042, 0.026, 0.020), doubleArrayOf(0.032, 0.020, 0.018))
+        val abertura = doubleArrayOf(-0.15, 0.0, 0.1, 0.2)
+        for ((i, estado) in listOf(ind, med, anel, min).withIndex()) {
+            val dobras = when (estado) {
+                Dedo.ESTICADO -> doubleArrayOf(4.0, 4.0, 4.0)
+                Dedo.DOBRADO -> doubleArrayOf(70.0, 100.0, 60.0)
+                Dedo.PINCA -> doubleArrayOf(25.0, 35.0, 20.0)
+            }
+            val lado = if (estado == Dedo.ESTICADO) abertura[i] else 0.0
+            var p = bases[i]
+            val b = 5 + 4 * i
+            q[b] = p
+            var phi = 0.0
+            for (k in 0 until 3) {
+                phi += dobras[k]
+                val r = Math.toRadians(phi)
+                var d = doubleArrayOf(lado, -cos(r), -sin(r))
+                val n = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+                d = doubleArrayOf(d[0] / n, d[1] / n, d[2] / n)
+                p = doubleArrayOf(p[0] + compr[i][k] * d[0], p[1] + compr[i][k] * d[1], p[2] + compr[i][k] * d[2])
+                q[b + 1 + k] = p
+            }
+        }
+        q[1] = doubleArrayOf(-0.022, -0.025, 0.0)
+        when (pol) {
+            Polegar.DOBRADO -> {
+                q[2] = doubleArrayOf(-0.035, -0.045, -0.01); q[3] = doubleArrayOf(-0.025, -0.06, -0.025)
+                q[4] = doubleArrayOf(-0.01, -0.065, -0.035)
+            }
+            Polegar.ABERTO -> {
+                q[2] = doubleArrayOf(-0.045, -0.04, 0.0); q[3] = doubleArrayOf(-0.065, -0.052, 0.0)
+                q[4] = doubleArrayOf(-0.082, -0.062, 0.0)
+            }
+            Polegar.PINCA -> {
+                val ponta = q[8]!!
+                q[2] = doubleArrayOf(-0.04, -0.045, -0.005)
+                q[4] = doubleArrayOf(ponta[0] + 0.006, ponta[1] + 0.004, ponta[2])
+                q[3] = doubleArrayOf((q[2]!![0] + q[4]!![0]) / 2 - 0.01, (q[2]!![1] + q[4]!![1]) / 2, (q[2]!![2] + q[4]!![2]) / 2 - 0.005)
+            }
+        }
+        val mundo = q.map { P3(it!![0], it[1], it[2]) }
+        // centro da palma no mundo (mesmos pontos que o leitor usa)
+        val ax = intArrayOf(0, 5, 9, 13, 17).sumOf { mundo[it].x } / 5
+        val ay = intArrayOf(0, 5, 9, 13, 17).sumOf { mundo[it].y } / 5
+        val img = mundo.map { P3(cx + (it.x - ax) * ESCALA / ASPECTO, cy + (it.y - ay) * ESCALA, it.z * ESCALA) }
+        return analisar(img, mundo, ASPECTO)
+    }
+
+    private fun apontar(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.ESTICADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.DOBRADO, cx, cy)
+    private fun pinca(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.PINCA, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.PINCA, cx, cy)
+    private fun doisDedos(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.ESTICADO, Dedo.ESTICADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.DOBRADO, cx, cy)
+    private fun mindinho(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.ESTICADO, Polegar.DOBRADO, cx, cy)
+    private fun punho(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.DOBRADO, cx, cy)
+    private fun maoAberta(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.ESTICADO, Dedo.ESTICADO, Dedo.ESTICADO, Dedo.ESTICADO, Polegar.ABERTO, cx, cy)
+
+    /** Guarda o que o leitor pediu para o celular fazer. */
+    class Gravador : Acoes {
+        val eventos = mutableListOf<String>()
+        override fun dedoDescer(x: Float, y: Float) { eventos += "descer" }
+        override fun dedoMover(x: Float, y: Float) { eventos += "mover" }
+        override fun dedoSubir() { eventos += "subir" }
+        override fun volumeMais() { eventos += "volume" }
+        override fun recentes() { eventos += "recentes" }
+        override fun voltarAoApp() { eventos += "voltar" }
+        override fun som(nome: String) {}
+        fun conta(e: String) = eventos.count { it == e }
+    }
+
+    private lateinit var acoes: Gravador
+    private lateinit var leitor: Leitor
+    private var t = 10.0
+
+    @Before
+    fun preparar() {
+        Ajustes.alcance = 0.60; Ajustes.suaveMin = 0.6; Ajustes.rolagemGanho = 2.4
+        acoes = Gravador()
+        leitor = Leitor(acoes, 1080, 2400)
+        leitor.aspectoImagem = ASPECTO
+        t = 10.0
+    }
+
+    /** Filma `seg` segundos a 30 quadros/s; `f(fração do tempo)` dá a mão em cada quadro (null = sem mão). */
+    private fun filmar(seg: Double, f: (Double) -> Analise?) {
+        val n = (seg * 30).toInt()
+        for (i in 0 until n) {
+            t += 1.0 / 30
+            val a = f(i.toDouble() / maxOf(n - 1, 1))
+            if (a == null) leitor.semMao(t) else leitor.quadro(a, t)
+        }
+    }
+
+    @Test
+    fun cadaGestoEReconhecido() {
+        val casos = listOf<Pair<() -> Analise, String>>({ apontar() } to "mouse", { pinca() } to "mouse",
+            { doisDedos() } to "dois", { mindinho() } to "mindinho", { punho() } to "punho", { maoAberta() } to "mao")
+        for ((gesto, esperado) in casos) {
+            preparar()
+            filmar(0.6) { gesto() }
+            assertEquals("gesto errado para $esperado", esperado, leitor.pose)
+        }
+    }
+
+    @Test
+    fun cursorSegueAMao() {
+        filmar(0.5) { apontar(0.45, 0.45) }
+        val x0 = leitor.painel.cursorX; val y0 = leitor.painel.cursorY
+        filmar(0.5) { k -> apontar(0.45 + 0.12 * k, 0.45 + 0.12 * k) }
+        filmar(0.3) { apontar(0.57, 0.57) }
+        assertTrue("o cursor devia ir para a direita (${leitor.painel.cursorX} vs $x0)", leitor.painel.cursorX - x0 > 150)
+        assertTrue("o cursor devia descer (${leitor.painel.cursorY} vs $y0)", leitor.painel.cursorY - y0 > 150)
+        assertTrue("apontar não deve tocar na tela: ${acoes.eventos}", acoes.eventos.isEmpty())
+    }
+
+    @Test
+    fun pincaFazUmClique() {
+        filmar(0.5) { apontar() }
+        filmar(0.25) { pinca() }
+        filmar(0.4) { apontar() }
+        assertEquals(listOf("descer", "subir"), acoes.eventos)
+    }
+
+    @Test
+    fun doisDedosRolamAPagina() {
+        filmar(0.3) { apontar() }
+        filmar(0.3) { doisDedos() }
+        filmar(0.6) { k -> doisDedos(0.5, 0.5 + 0.12 * k) }
+        filmar(0.3) { apontar(0.5, 0.62) }
+        assertEquals("descer", acoes.eventos.first())
+        assertTrue("a página devia acompanhar a mão: ${acoes.eventos}", acoes.conta("mover") >= 5)
+        assertEquals("subir", acoes.eventos.last())
+        assertEquals(0, acoes.conta("recentes"))
+    }
+
+    @Test
+    fun mindinhoAumentaOVolume() {
+        filmar(0.3) { apontar() }
+        filmar(1.5) { mindinho() }
+        filmar(0.3) { apontar() }
+        assertEquals("segurando 1,5 s: 3 degraus de volume", 3, acoes.conta("volume"))
+        assertEquals(acoes.eventos.size, acoes.conta("volume"))
+    }
+
+    @Test
+    fun fecharAMaoMostraAppsEAbrirVolta() {
+        filmar(0.3) { apontar() }
+        filmar(0.6) { punho() }
+        assertEquals(listOf("recentes"), acoes.eventos)
+        assertTrue(leitor.painel.podeVoltar)
+        filmar(0.5) { maoAberta() }
+        assertEquals(listOf("recentes", "voltar"), acoes.eventos)
+        // abrir e fechar de novo: mostra os apps outra vez (depois da pausa curta)
+        filmar(1.0) { apontar() }
+        filmar(0.6) { punho() }
+        assertEquals(2, acoes.conta("recentes"))
+    }
+
+    @Test
+    fun maoAbertaSemFecharNaoFazNada() {
+        filmar(0.3) { apontar() }
+        filmar(1.0) { maoAberta() }
+        assertTrue(acoes.eventos.isEmpty())
+    }
+
+    @Test
+    fun punhoRapidoNaoAbreOsApps() {
+        filmar(0.3) { apontar() }
+        filmar(0.12) { punho() }
+        filmar(0.3) { apontar() }
+        assertEquals(0, acoes.conta("recentes"))
+    }
+
+    @Test
+    fun escolherOutroAppComCliqueCancelaAVolta() {
+        filmar(0.3) { apontar() }
+        filmar(0.5) { punho() }
+        filmar(0.4) { apontar(0.4, 0.4) }
+        filmar(0.25) { pinca(0.4, 0.4) }
+        filmar(0.3) { apontar(0.4, 0.4) }
+        filmar(0.5) { maoAberta() }
+        assertEquals(1, acoes.conta("recentes"))
+        assertEquals(0, acoes.conta("voltar"))
+    }
+
+    @Test
+    fun perderAMaoSoltaODedo() {
+        filmar(0.3) { apontar() }
+        filmar(0.3) { pinca() }
+        filmar(0.5) { null }
+        assertEquals(listOf("descer", "subir"), acoes.eventos)
+        assertTrue(!leitor.painel.maoVista)
+    }
+}

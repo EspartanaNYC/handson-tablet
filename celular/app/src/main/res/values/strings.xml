@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HandsOn</string>
+    <string name="servico_nome">HandsOn – gestos no celular</string>
+    <string name="servico_resumo">Controle o celular com gestos na frente da câmera</string>
+    <string name="servico_descricao">O HandsOn usa a câmera da frente para ler os gestos da sua mão e transformá-los em cliques, rolagem, volume e na tela de apps abertos. As imagens da câmera são analisadas só no próprio celular: nada é gravado nem enviado para a internet.</string>
+</resources>
