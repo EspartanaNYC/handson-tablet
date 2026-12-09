@@ -495,6 +495,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 "ligar" -> ligar()
                 "recentes" -> recentes()
                 "virar" -> virarTela(t.y * 0.5f, true)
+                "virar_dir" -> virarTela(t.y * 0.5f, false)
                 "toque" -> toque(t.x / 2f, t.y * 0.45f)
                 "volume" -> volume(1)
                 "volume_menos" -> volume(-1)

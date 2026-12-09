@@ -45,6 +45,10 @@ adb shell input keyevent KEYCODE_HOME; sleep 4
 adb exec-out screencap -p > telas/07_inicio_antes.png
 T virar; sleep 3
 adb exec-out screencap -p > telas/07_inicio_virou.png
+T virar_dir; sleep 3
+adb exec-out screencap -p > telas/07_inicio_virou_direita.png
+echo "VIROU PARA A DIREITA: $(foco)" >> telas/apps.txt
+adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am start -a android.settings.SETTINGS; sleep 4
 
 # volume: o mindinho aumenta
