@@ -30,20 +30,22 @@ adb exec-out screencap -p > telas/04_ligado.png
 T() { adb shell am broadcast -a app.handson.celular.TESTE --es acao "$1"; }
 foco() { adb shell dumpsys window | grep -E "mCurrentFocus" | head -1; }
 
-# abre Configurações; "fechar a mão" mostra os apps abertos; "abrir a mão" volta para Configurações
+# abre Configurações; "mão aberta" mostra os apps abertos
 adb shell am start -a android.settings.SETTINGS; sleep 5
 adb exec-out screencap -p > telas/05_config.png
 echo "ANTES: $(foco)" > telas/apps.txt
-T estado
 T recentes; sleep 5
 adb exec-out screencap -p > telas/06_apps_abertos.png
 echo "APPS ABERTOS: $(foco)" >> telas/apps.txt
-T estado
-T voltar; sleep 5
-adb exec-out screencap -p > telas/07_voltou.png
-echo "VOLTOU: $(foco)" >> telas/apps.txt
-T estado
+adb shell input keyevent KEYCODE_BACK; sleep 3
 cat telas/apps.txt
+
+# virar a tela: na lista de todos os apps / tela inicial, a passada rápida para o lado troca de página
+adb shell input keyevent KEYCODE_HOME; sleep 4
+adb exec-out screencap -p > telas/07_inicio_antes.png
+T virar; sleep 3
+adb exec-out screencap -p > telas/07_inicio_virou.png
+adb shell am start -a android.settings.SETTINGS; sleep 4
 
 # volume: o mindinho aumenta
 vol() { adb logcat -d -s vol.Events | tr -d '\r' | grep "level_changed STREAM_MUSIC" | tail -1 | grep -o "STREAM_MUSIC [0-9]*"; }
@@ -68,7 +70,6 @@ grep -E "FATAL EXCEPTION|AndroidRuntime|HandsOn" telas/logcat.txt | head -300 > 
 FALHA=0
 if grep -q "FATAL EXCEPTION" telas/logcat.txt; then echo "O APP FECHOU SOZINHO (crash)"; FALHA=1; fi
 grep "APPS ABERTOS" telas/apps.txt | grep -qi "settings" && { echo "A tela de apps abertos não apareceu"; FALHA=1; }
-grep "VOLTOU" telas/apps.txt | grep -qi "settings" || { echo "Não voltou para Configurações"; FALHA=1; }
 [ -n "$V_MEIO" ] && [ -n "$V1" ] && [ "$V_MEIO" != "$V1" ] || { echo "O volume não subiu e desceu"; FALHA=1; }
 [ $FALHA = 0 ] && echo "Tudo certo"
 exit $FALHA

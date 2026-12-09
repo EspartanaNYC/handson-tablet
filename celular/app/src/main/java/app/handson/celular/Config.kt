@@ -30,8 +30,7 @@ data class CartaoGesto(val icone: String, val gesto: String, val faz: String, va
 val GUIA_GESTOS = listOf(
     CartaoGesto("☝️", "Indicador apontando", "Mover o cursor", "Funciona como um mouse: devagar = preciso, rápido = vai longe"),
     CartaoGesto("🤏", "Polegar + indicador", "Clique", "Encoste e solte · segure = toque longo · segure e mova = arrastar"),
-    CartaoGesto("✌️", "Indicador + dedo do meio", "Rolar (roda do mouse apertada)", "A página acompanha a mão: suba, desça ou vá para o lado"),
+    CartaoGesto("✌️", "Indicador + dedo do meio", "Rolar · virar a tela", "Para cima/baixo a página acompanha a mão · passada rápida para o lado troca de tela"),
     CartaoGesto("🤙", "Só o mindinho", "Volume", "Suba a mão = mais alto · desça a mão = mais baixo"),
-    CartaoGesto("✊", "Fechar a mão", "Mostrar os apps abertos", "Para escolher outro: aponte e clique nele"),
-    CartaoGesto("🖐", "Abrir a mão (depois de fechar)", "Voltar ao app", "Volta para o app em que você estava"),
-)
+    CartaoGesto("🖐", "Mão aberta (segure um instante)", "Mostrar os apps abertos", "Para voltar ou trocar de app: aponte e clique nele"),
+    CartaoGesto("✊", "Fechar a mão", "Pausar a leitura", "Feche a mão de novo para o HandsOn voltar a ler"),

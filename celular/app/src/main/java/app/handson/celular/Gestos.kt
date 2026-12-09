@@ -12,10 +12,11 @@ import kotlin.math.sqrt
 //
 //   ☝️  Indicador apontando ........ move o cursor (como um mouse: anda o quanto a mão anda)
 //   🤏  Polegar + indicador ........ clique · segurar = toque longo · segurar e mover = arrastar
-//   ✌️  Indicador + dedo do meio ... roda do mouse apertada: a página acompanha a mão
+//   ✌️  Indicador + dedo do meio ... roda do mouse apertada: para cima/baixo a página acompanha a mão;
+//                                    para o lado, vira a tela (troca de página na tela inicial)
 //   🤙  Só o mindinho .............. volume: suba a mão = mais alto, desça a mão = mais baixo
-//   ✊  Fechar a mão ................ mostra todos os apps abertos
-//   🖐  Abrir a mão ................. volta para o app em que você estava
+//   🖐  Mão aberta (segurar) ........ mostra todos os apps abertos (para escolher: aponte e clique)
+//   ✊  Fechar a mão ................ pausa a leitura das mãos · fechar de novo = volta a ler
 //
 // Os movimentos são medidos em "palmas" (o tamanho da sua mão na imagem). Por isso o mesmo
 // gesto rende igual com a mão perto da câmera ou a quase um metro dela.
@@ -33,7 +34,7 @@ interface Acoes {
     fun dedoSubir()                               // ... solta
     fun volume(degraus: Int)                      // > 0 aumenta, < 0 diminui
     fun recentes()                                // mostra os apps abertos
-    fun voltarAoApp()                             // sai dos apps abertos e volta ao app de antes
+    fun virarTela(y: Float, paraEsquerda: Boolean) // passada rápida para o lado (próxima / anterior tela)
     fun som(nome: String)
 }
 
@@ -47,7 +48,7 @@ object Ajustes {
     const val ACEL_MIN = 0.45          // devagar = preciso...
     const val ACEL_MAX = 2.4           // ... rápido = atravessa a tela com pouco movimento
     const val ACEL_GANHO = 0.55
-    const val PRECISAO_FREIO = 0.7     // fechando a pinça, o cursor desacelera até 70% (o clique cai no lugar certo)
+    const val PRECISAO_FREIO = 0.85    // fechando a pinça, o cursor desacelera até 85% (o clique cai no lugar certo)
     const val PULO_MAX = 1.5           // palmas num quadro: mais que isso é erro de leitura (ignora)
     const val ESCALA_SUAVE = 0.2
 
@@ -61,11 +62,11 @@ object Ajustes {
     const val PINCA_PISO = 0.01
     const val PINCA_FUNDO = 0.05
     const val ANTES_DO_CLIQUE = 0.12   // s: o clique vai onde o cursor estava antes de fechar os dedos
-    const val FOLGA_ARRASTO = 0.05     // fração do menor lado da tela: só arrasta depois de andar isto
+    const val FOLGA_ARRASTO = 0.06     // fração do menor lado da tela: só arrasta depois de andar isto
     const val TOQUE_LONGO = 0.55       // s segurando a pinça parada = toque longo
     const val CLIQUE_INTERVALO = 0.15  // s mínimo entre dois cliques
 
-    const val ROLAR_INICIO = 24.0      // px: a página só começa a andar depois disso
+    const val ROLAR_INICIO = 60.0      // px: a página só começa a andar (e decide a direção) depois disso
     const val ROLAR_EIXO = 1.5         // a rolagem trava no eixo principal (só vertical ou só horizontal)
 
     const val DEDO_ENTRA = 60.0
@@ -75,7 +76,9 @@ object Ajustes {
 
     const val VOLUME_PASSO = 0.22      // palmas (uns 2 cm) para cada degrau de volume
     const val RECENTES_PAUSA = 1.5     // s antes de poder abrir os apps de novo
-    const val VOLTAR_JANELA = 30.0     // s depois de fechar a mão em que abrir a mão ainda volta ao app
+    const val VIRAR_DISTANCIA = 0.30   // palmas para o lado para virar a tela
+    const val VIRAR_PAUSA = 0.6        // s entre uma virada e a próxima
+    const val CLIQUE_TRAVA = 0.22      // s: logo depois de fechar a pinça o cursor fica travado (clique firme)
 
     const val MAO_PERTO = 0.62         // tamanho da palma na imagem
     const val MAO_LONGE = 0.045
@@ -83,7 +86,7 @@ object Ajustes {
 
 /** Quanto tempo cada gesto precisa ficar firme para valer (evita disparar no meio de uma troca). */
 val POSE_TEMPO = mapOf(
-    "mouse" to 0.04, "dois" to 0.12, "mindinho" to 0.15, "punho" to 0.25, "mao" to 0.15
+    "mouse" to 0.04, "dois" to 0.12, "mindinho" to 0.15, "punho" to 0.35, "mao" to 0.45
 )
 
 fun limitar(v: Double, lo: Double, hi: Double) = if (v < lo) lo else if (v > hi) hi else v
@@ -174,7 +177,7 @@ class Painel {
     @Volatile var dedoAtivo = false
     @Volatile var volumeEm = -10.0
     @Volatile var volumeDir = 0
-    @Volatile var podeVoltar = false           // apps abertos na tela: abrir a mão volta ao app
+    @Volatile var pausado = false              // leitura pausada (punho): só espera o punho de novo
     @Volatile var agora = 0.0
 }
 
@@ -225,6 +228,9 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     private var rolInicio = floatArrayOf(0f, 0f)
     private var rolando = false
     private var eixo = 0                            // 0 = livre, 1 = só vertical, 2 = só horizontal
+    private val rolHist = ArrayDeque<Pair<Double, Double>>()   // (tempo, posição lateral) para medir a passada
+    private var ultimaVirada = 0                    // -1 = esquerda, 1 = direita
+    private var eixoDesde = 0.0
 
     // volume, apps abertos e voltar
     private var volAnt: Double? = null
@@ -232,8 +238,10 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     private var volRef = 0.0
     private var punhoFeito = false
     private var recentesEm = -100.0
-    private var podeVoltarAte = -1.0
     private var maoFeita = false
+    private var viradaEm = -10.0
+    var pausado = false
+        private set
 
     init {
         painel.cursorX = cursor[0]; painel.cursorY = cursor[1]
@@ -246,7 +254,6 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     // ── quadro sem mão ──
     fun semMao(t: Double) {
         painel.agora = t
-        painel.podeVoltar = t < podeVoltarAte
         if (t - ultimaVista < 0.25) return       // a câmera perdeu a mão por um instante
         if (apertado) soltarPinca(t, cancelar = true)
         if (rolando) pararRolagem()
@@ -276,6 +283,11 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         estabilizar(classificar(g), t)
         if (pose != antes) mudouPose(antes, t)
         painel.pose = pose
+        if (pausado) {                       // pausado: só o punho faz alguma coisa (voltar a ler)
+            reiniciarCursor()
+            if (pose == "punho") punho(t)
+            return
+        }
         when (pose) {
             "mouse" -> {
                 val precisao = if (apertado) 0.0
@@ -290,7 +302,6 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             else -> reiniciarCursor()
         }
         painel.cursorX = cursor[0]; painel.cursorY = cursor[1]
-        painel.podeVoltar = t < podeVoltarAte
     }
 
     private fun mudouPose(antes: String?, t: Double) {
@@ -300,7 +311,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             "mindinho" -> volAnt = null
             "punho" -> punhoFeito = false
             "mao" -> maoFeita = false
-            "dois" -> { rolRef = null; rolAnt = null; rolQ[0] = 0.0; rolQ[1] = 0.0; rolX.reset(); rolY.reset() }
+            "dois" -> { rolRef = null; rolAnt = null; rolQ[0] = 0.0; rolQ[1] = 0.0; rolX.reset(); rolY.reset(); rolHist.clear() }
         }
     }
 
@@ -354,6 +365,13 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         }
         val dqx = (ax - ant[0]) / e; val dqy = (ay - ant[1]) / e
         if (hypot(dqx, dqy) > Ajustes.PULO_MAX) return       // leitura errada: ignora este quadro
+        if (apertado && t - tApertou < Ajustes.CLIQUE_TRAVA) {
+            // acabou de fechar a pinça: cursor travado (o tremido de fechar os dedos não vira arrasto)
+            curFx.reset(); curFy.reset(); curFx.filtrar(curQx, t); curFy.filtrar(curQy, t)
+            curS = doubleArrayOf(curQx, curQy); curT = t
+            pendente[0] = 0.0; pendente[1] = 0.0
+            return
+        }
         curQx += dqx; curQy += dqy
         val k = if (apertado) 0.5 else 1.0 - 0.5 * precisao   // mais firme na pinça
         curFx.minCorte = Ajustes.suaveMin * k; curFy.minCorte = Ajustes.suaveMin * k
@@ -449,7 +467,6 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         }
         modoPinca = ""
         ultimoCliqueT = t
-        podeVoltarAte = -1.0          // clicou (talvez escolheu um app): abrir a mão não volta mais
     }
 
     // ── indicador + dedo do meio: roda apertada; o dedo virtual arrasta a página junto com a mão ──
@@ -463,6 +480,8 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             if (hypot(dx, dy) < Ajustes.PULO_MAX) { rolQ[0] += dx; rolQ[1] += dy }
         }
         val x = rolX.filtrar(rolQ[0], t); val y = rolY.filtrar(rolQ[1], t)
+        rolHist.addLast(t to x)
+        while (rolHist.isNotEmpty() && t - rolHist.first().first > 0.45) rolHist.removeFirst()
         val ref = rolRef
         if (ref == null) {
             rolRef = doubleArrayOf(x, y)
@@ -475,12 +494,21 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         val px = alturaTela * Ajustes.rolagem
         var dx = ((x - ref[0]) * px).toFloat()
         var dy = ((y - ref[1]) * px).toFloat()
+        if (!rolando && eixo == 2) {             // já decidiu: para o lado
+            if (t - eixoDesde > 0.8) { rolRef = null; return }   // não virou: decide a direção de novo
+            virar(t); return
+        }
         if (!rolando) {
             if (hypot(dx.toDouble(), dy.toDouble()) < Ajustes.ROLAR_INICIO) return
             eixo = when {
                 abs(dy) >= Ajustes.ROLAR_EIXO * abs(dx) -> 1
                 abs(dx) >= Ajustes.ROLAR_EIXO * abs(dy) -> 2
                 else -> 0
+            }
+            eixoDesde = t
+            if (eixo == 2) {              // para o lado: vira a tela (como uma passada rápida de dedo)
+                virar(t)
+                return
             }
             acoes.dedoDescer(rolInicio[0], rolInicio[1])
             rolando = true
@@ -497,6 +525,28 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             pararRolagem()
             rolRef = null
         }
+    }
+
+    /**
+     * Vira para a próxima (passada da mão para a esquerda) ou a anterior (para a direita) tela.
+     * Só uma passada RÁPIDA vira; e logo depois de virar, a mão voltando para o meio não vira de volta.
+     */
+    private fun virar(t: Double) {
+        if (rolHist.size < 2 || t - viradaEm < Ajustes.VIRAR_PAUSA) return
+        val agora = rolHist.last().second
+        val antes = rolHist.first().second               // ~0,4 s atrás
+        val anda = agora - antes
+        if (abs(anda) < Ajustes.VIRAR_DISTANCIA) return
+        val dir = if (anda < 0) -1 else 1
+        if (dir != ultimaVirada && t - viradaEm < 1.2) return   // é a mão voltando: não desfaz a virada
+        val paraEsquerda = dir < 0
+        acoes.virarTela(rolInicio[1], paraEsquerda)
+        ultimaVirada = dir
+        rolHist.clear()
+        acoes.som("tique")
+        avisar(if (paraEsquerda) "Próxima tela ›" else "‹ Tela anterior", t, 0.6)
+        viradaEm = t
+        rolRef = null                 // para virar de novo, continue movendo a mão para o mesmo lado
     }
 
     private fun pararRolagem() {
@@ -522,25 +572,26 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         }
     }
 
-    // ── fechar a mão: apps abertos ──
+    // ── fechar a mão: pausa / volta a ler ──
     private fun punho(t: Double) {
         if (punhoFeito) return
         punhoFeito = true
+        if (apertado) soltarPinca(t, cancelar = true)
+        if (rolando) pararRolagem()
+        pausado = !pausado
+        painel.pausado = pausado
+        acoes.som(if (pausado) "menu" else "volta")
+        avisar(if (pausado) "HandsOn pausado" else "HandsOn lendo de novo", t, 1.2)
+    }
+
+    // ── mão aberta segurada: apps abertos ──
+    private fun maoAberta(t: Double) {
+        if (maoFeita) return
+        maoFeita = true
         if (t - recentesEm < Ajustes.RECENTES_PAUSA) return
         recentesEm = t
         acoes.recentes()
         acoes.som("menu")
         avisar("Apps abertos", t)
-        podeVoltarAte = t + Ajustes.VOLTAR_JANELA
-    }
-
-    // ── abrir a mão (depois de fechar): volta ao app ──
-    private fun maoAberta(t: Double) {
-        if (maoFeita || t >= podeVoltarAte) return
-        maoFeita = true
-        podeVoltarAte = -1.0
-        acoes.voltarAoApp()
-        acoes.som("volta")
-        avisar("Voltando ao app", t)
     }
 }

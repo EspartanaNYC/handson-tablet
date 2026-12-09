@@ -93,7 +93,7 @@ class GestosTest {
         override fun dedoSubir() { eventos += "subir" }
         override fun volume(degraus: Int) { repeat(kotlin.math.abs(degraus)) { eventos += if (degraus > 0) "volume+" else "volume-" } }
         override fun recentes() { eventos += "recentes" }
-        override fun voltarAoApp() { eventos += "voltar" }
+        override fun virarTela(y: Float, paraEsquerda: Boolean) { eventos += if (paraEsquerda) "virar<" else "virar>" }
         override fun som(nome: String) {}
         fun conta(e: String) = eventos.count { it == e }
     }
@@ -235,44 +235,76 @@ class GestosTest {
     }
 
     @Test
-    fun fecharAMaoMostraAppsEAbrirVolta() {
+    fun maoAbertaSeguradaMostraOsAppsAbertos() {
         filmar(0.3) { apontar() }
-        filmar(0.6) { punho() }
-        assertEquals(listOf("recentes"), acoes.eventos)
-        assertTrue(leitor.painel.podeVoltar)
-        filmar(0.5) { maoAberta() }
-        assertEquals(listOf("recentes", "voltar"), acoes.eventos)
-        // abrir e fechar de novo: mostra os apps outra vez (depois da pausa curta)
-        filmar(1.0) { apontar() }
-        filmar(0.6) { punho() }
-        assertEquals(2, acoes.conta("recentes"))
+        filmar(1.2) { maoAberta() }
+        assertEquals("segurando a mão aberta: abre uma vez só", listOf("recentes"), acoes.eventos)
+        filmar(0.4) { apontar(0.45, 0.45) }
+        filmar(0.25) { pinca(0.45, 0.45) }               // escolhe um app clicando
+        filmar(0.3) { apontar(0.45, 0.45) }
+        assertEquals(listOf("recentes", "toque"), acoes.eventos)
     }
 
     @Test
-    fun maoAbertaSemFecharNaoFazNada() {
+    fun maoAbertaRapidaNaoAbreOsApps() {
         filmar(0.3) { apontar() }
-        filmar(1.0) { maoAberta() }
+        filmar(0.3) { maoAberta() }
+        filmar(0.3) { apontar() }
         assertTrue(acoes.eventos.isEmpty())
     }
 
     @Test
-    fun punhoRapidoNaoAbreOsApps() {
+    fun punhoPausaEPunhoDeNovoVoltaALer() {
         filmar(0.3) { apontar() }
-        filmar(0.12) { punho() }
+        filmar(0.6) { punho() }
+        assertTrue("devia pausar", leitor.pausado)
+        // pausado: nada funciona
+        filmar(0.4) { apontar() }
+        filmar(0.25) { pinca() }
         filmar(0.3) { apontar() }
-        assertEquals(0, acoes.conta("recentes"))
+        filmar(1.0) { k -> mindinho(0.5, 0.5 - 0.1 * k) }
+        filmar(1.0) { maoAberta() }
+        assertTrue("pausado não pode fazer nada: ${acoes.eventos}", acoes.eventos.isEmpty())
+        // fecha a mão de novo: volta a ler
+        filmar(0.6) { punho() }
+        assertTrue("devia voltar a ler", !leitor.pausado)
+        filmar(0.4) { apontar() }
+        filmar(0.25) { pinca() }
+        filmar(0.3) { apontar() }
+        assertEquals(listOf("toque"), acoes.eventos)
     }
 
     @Test
-    fun escolherOutroAppComCliqueCancelaAVolta() {
+    fun punhoRapidoNaoPausa() {
         filmar(0.3) { apontar() }
-        filmar(0.5) { punho() }
-        filmar(0.4) { apontar(0.4, 0.4) }
-        filmar(0.25) { pinca(0.4, 0.4) }
-        filmar(0.3) { apontar(0.4, 0.4) }
-        filmar(0.5) { maoAberta() }
-        assertEquals(1, acoes.conta("recentes"))
-        assertEquals(0, acoes.conta("voltar"))
+        filmar(0.15) { punho() }
+        filmar(0.3) { apontar() }
+        assertTrue(!leitor.pausado)
+    }
+
+    @Test
+    fun passadaParaOLadoViraATelaSemVoltar() {
+        filmar(0.3) { apontar() }
+        filmar(0.3) { doisDedos() }
+        filmar(0.25) { k -> doisDedos(0.5 - 0.10 * k, 0.5) }     // passada rápida para a esquerda
+        filmar(0.2) { doisDedos(0.40, 0.5) }
+        filmar(0.5) { k -> doisDedos(0.40 + 0.10 * k, 0.5) }     // a mão volta para o meio
+        filmar(0.4) { doisDedos(0.5, 0.5) }
+        assertEquals("vira uma vez e não desfaz: ${acoes.eventos}", listOf("virar<"), acoes.eventos)
+        filmar(0.6) { doisDedos(0.5, 0.5) }
+        filmar(0.25) { k -> doisDedos(0.5 + 0.10 * k, 0.5) }     // agora uma passada para a direita
+        filmar(0.4) { doisDedos(0.6, 0.5) }
+        assertEquals(listOf("virar<", "virar>"), acoes.eventos)
+    }
+
+    @Test
+    fun maoTremendoAoFecharAPincaAindaEClique() {
+        val r = Random(3)
+        filmar(0.5) { apontar() }
+        // ao fechar os dedos a mão dá um tranco e treme um pouco: tem que continuar sendo um clique
+        filmar(0.3) { k -> pinca(0.5 + 0.012 * k + (r.nextDouble() - 0.5) * 0.006, 0.5 + (r.nextDouble() - 0.5) * 0.006) }
+        filmar(0.4) { apontar(0.512, 0.5) }
+        assertEquals(listOf("toque"), acoes.eventos)
     }
 
     @Test

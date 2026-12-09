@@ -3,7 +3,9 @@ package app.handson.celular
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -34,49 +36,63 @@ class OverlayView(context: Context) : View(context) {
         val agora = p.agora
         val cx = width / 2f + onde[0]
 
-        if (p.maoVista && p.cursorX >= 0) desenharCursor(c, p, agora)
-        if (agora < p.avisoAte && p.aviso.isNotEmpty()) pilula(c, p.aviso, cx, 64 * dp, OURO, 17f)
-        if (p.podeVoltar) pilula(c, "🖐  Abra a mão para voltar ao app", cx, height - 110 * dp + onde[1], OURO_CLARO, 15f)
-        if (p.dica.isNotEmpty() && p.maoVista) pilula(c, p.dica, cx, height - 60 * dp + onde[1], Color.WHITE, 14f)
+        if (p.pausado) {
+            pilula(c, "⏸  HandsOn pausado · feche a mão para voltar", cx, 64 * dp, OURO_CLARO, 15f)
+        } else {
+            if (p.maoVista && p.cursorX >= 0) desenharCursor(c, p, agora)
+            if (agora < p.avisoAte && p.aviso.isNotEmpty()) pilula(c, p.aviso, cx, 64 * dp, OURO, 17f)
+            if (p.dica.isNotEmpty() && p.maoVista) pilula(c, p.dica, cx, height - 60 * dp + onde[1], Color.WHITE, 14f)
+        }
         c.restore()
     }
 
+    /** Seta de mouse (a ponta é o ponto do clique), em unidades de "pixel de seta". */
+    private val seta = Path().apply {
+        moveTo(0f, 0f); lineTo(0f, 17f); lineTo(4.2f, 13.2f); lineTo(7f, 19.6f); lineTo(9.6f, 18.5f)
+        lineTo(6.9f, 12.2f); lineTo(12.3f, 12.2f); close()
+    }
+    private val setaNaTela = Path()
+    private val m = Matrix()
+
     private fun desenharCursor(c: Canvas, p: Painel, agora: Double) {
         val x = p.cursorX; val y = p.cursorY
-        val r = 15 * dp
-        cheio.color = Color.argb(45, 224, 38, 43)
-        c.drawCircle(x, y, r * 1.8f, cheio)
-        traco.color = OURO; traco.strokeWidth = 2.5f * dp
-        c.drawCircle(x, y, r, traco)
-        val rot = ((SystemClock.uptimeMillis() / 6) % 360).toFloat()
-        ret.set(x - r - 6 * dp, y - r - 6 * dp, x + r + 6 * dp, y + r + 6 * dp)
-        traco.strokeWidth = 1.5f * dp; traco.color = OURO_CLARO
-        c.drawArc(ret, rot, 40f, false, traco); c.drawArc(ret, rot + 180, 40f, false, traco)
-        // a pinça vai fechando: o anel vermelho mostra quanto falta para o clique
-        if (p.pinca > 0.05f && !p.apertado && p.pose == "mouse") {
-            traco.color = VERMELHO; traco.strokeWidth = 3.5f * dp
-            ret.set(x - r, y - r, x + r, y + r)
-            c.drawArc(ret, -90f, 360f * p.pinca, false, traco)
-        }
-        cheio.color = if (p.apertado) VERMELHO else Color.argb(230, 224, 38, 43)
-        c.drawCircle(x, y, if (p.apertado) r * 0.75f else 4.5f * dp, cheio)
+        val k = 1.55f * dp                      // tamanho da seta
         // dedo virtual encostado (rolagem / arrasto)
         if (p.dedoAtivo && p.dedoX >= 0) {
-            cheio.color = Color.argb(70, 224, 38, 43); c.drawCircle(p.dedoX, p.dedoY, 26 * dp, cheio)
-            cheio.color = Color.argb(200, 255, 222, 150); c.drawCircle(p.dedoX, p.dedoY, 8 * dp, cheio)
-            traco.color = VERMELHO; traco.strokeWidth = 2f * dp; c.drawCircle(p.dedoX, p.dedoY, 19 * dp, traco)
+            cheio.color = Color.argb(60, 224, 38, 43); c.drawCircle(p.dedoX, p.dedoY, 24 * dp, cheio)
+            traco.color = VERMELHO; traco.strokeWidth = 2f * dp; c.drawCircle(p.dedoX, p.dedoY, 17 * dp, traco)
         }
+        // a pinça vai fechando: o anel em volta da ponta mostra quanto falta para o clique
+        if (p.pose == "mouse" && (p.pinca > 0.05f || p.apertado)) {
+            val r = 11 * dp
+            ret.set(x - r, y - r, x + r, y + r)
+            if (p.apertado) {
+                cheio.color = Color.argb(150, 224, 38, 43); c.drawCircle(x, y, r, cheio)
+            } else {
+                traco.color = VERMELHO; traco.strokeWidth = 3f * dp
+                c.drawArc(ret, -90f, 360f * p.pinca, false, traco)
+            }
+        }
+        m.reset(); m.postScale(k, k); m.postTranslate(x, y)
+        seta.transform(m, setaNaTela)
+        // sombra
+        c.save(); c.translate(1.5f * dp, 2f * dp)
+        cheio.color = Color.argb(90, 0, 0, 0); c.drawPath(setaNaTela, cheio)
+        c.restore()
+        cheio.color = if (p.apertado) OURO_CLARO else Color.WHITE
+        c.drawPath(setaNaTela, cheio)
+        traco.color = Color.BLACK; traco.strokeWidth = 1.4f * dp; traco.strokeJoin = Paint.Join.ROUND
+        c.drawPath(setaNaTela, traco)
+
         val nome = when (p.pose) {
-            "dois" -> "Rolando"
+            "dois" -> "Rolar · para o lado vira a tela"
             "mindinho" -> if (agora - p.volumeEm < 0.5) (if (p.volumeDir > 0) "Volume +" else "Volume −") else "Volume: suba ou desça a mão"
-            "punho" -> "Apps abertos"
-            "mao" -> if (p.podeVoltar) "Voltando…" else null
+            "mao" -> "Apps abertos"
             else -> null
         }
         if (nome != null) {
-            // perto da borda de baixo, o nome vai para cima do cursor
-            val abaixo = y + r + 30 * dp < height - 140 * dp + onde[1]
-            pilula(c, nome, x, if (abaixo) y + r + 30 * dp else y - r - 30 * dp, OURO, 13f)
+            val abaixo = y + 60 * dp < height - 140 * dp + onde[1]
+            pilula(c, nome, x + 20 * dp, if (abaixo) y + 48 * dp else y - 24 * dp, OURO, 13f)
         }
     }
 

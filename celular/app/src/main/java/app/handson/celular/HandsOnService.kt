@@ -55,7 +55,7 @@ import java.util.concurrent.Executors
  *  - liga a câmera frontal e lê a mão com o MediaPipe (tudo no próprio celular);
  *  - desenha o cursor por cima de qualquer app;
  *  - um DEDO VIRTUAL toca e rola a tela acompanhando a mão (serviço de acessibilidade);
- *  - volume, apps abertos e voltar ao app.
+ *  - volume, apps abertos, virar a tela e pausa.
  */
 class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -67,7 +67,6 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         const val TESTE = "app.handson.celular.TESTE"
         private const val CANAL = "handson"
         private const val TAG = "HandsOn"
-        private const val SYSTEMUI = "com.android.systemui"
 
         @Volatile var instancia: HandsOnService? = null
             private set
@@ -102,14 +101,6 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
     private val pinturaQuadro = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dedo = DedoVirtual()
 
-    // apps abertos / voltar ao app
-    @Volatile private var pacoteAtual: String? = null
-    @Volatile private var ultimoApp: String? = null
-    private var appParaVoltar: String? = null
-    @Volatile private var emRecentes = false
-    private var recentesEmMs = 0L
-    private var inicio: Set<String> = emptySet()
-
     // ───────────────────────── ciclo de vida ─────────────────────────
 
     override fun onServiceConnected() {
@@ -119,7 +110,6 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         prefs = Config.prefs(this)
         prefs.registerOnSharedPreferenceChangeListener(this)
         Config.aplicar(prefs)
-        inicio = pacotesTelaInicial()
         registro.currentState = Lifecycle.State.CREATED
         registrarTeste()
     }
@@ -133,17 +123,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         return START_NOT_STICKY
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val e = event ?: return
-        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val p = e.packageName?.toString() ?: return
-        pacoteAtual = p
-        if (ehApp(p)) {
-            ultimoApp = p
-            // a pessoa escolheu um app na tela de apps abertos: abrir a mão não precisa mais voltar
-            if (emRecentes && SystemClock.uptimeMillis() - recentesEmMs > 700) emRecentes = false
-        }
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     override fun onInterrupt() {}
 
@@ -479,42 +459,17 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
     }
 
     override fun recentes() {
-        principal.post {
-            val atual = pacoteAtual
-            // em qual app a pessoa estava (na tela inicial: nenhum;
-            // com um painel do sistema por cima, como o do volume: vale o último app)
-            appParaVoltar = if (atual == null) ultimoApp
-                else if (inicio.contains(atual)) null
-                else if (ehApp(atual)) atual
-                else ultimoApp
-            emRecentes = true
-            recentesEmMs = SystemClock.uptimeMillis()
-            performGlobalAction(GLOBAL_ACTION_RECENTS)
-        }
+        principal.post { performGlobalAction(GLOBAL_ACTION_RECENTS) }
     }
 
-    override fun voltarAoApp() {
+    /** Passada rápida para o lado: vira a tela inicial, a lista de apps, fotos... */
+    override fun virarTela(y: Float, paraEsquerda: Boolean) {
         principal.post {
-            if (!emRecentes) return@post              // já escolheu outro app
-            emRecentes = false
-            val alvo = appParaVoltar
-            val abrir = alvo?.let { packageManager.getLaunchIntentForPackage(it) }
-            if (abrir == null) {
-                performGlobalAction(GLOBAL_ACTION_BACK)   // estava na tela inicial: só fecha a tela de apps abertos
-                return@post
-            }
-            try {
-                startActivity(abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                Log.w(TAG, "voltar ao app", e)
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                return@post
-            }
-            // se o sistema não deixou abrir, fecha a tela de apps abertos do jeito normal
-            principal.postDelayed({
-                val p = pacoteAtual
-                if (p == null || inicio.contains(p) || p == SYSTEMUI) performGlobalAction(GLOBAL_ACTION_BACK)
-            }, 900)
+            val t = tamanhoTela()
+            val a = t.x * 0.85f; val b = t.x * 0.15f
+            val p = Path().apply { if (paraEsquerda) { moveTo(a, y); lineTo(b, y) } else { moveTo(b, y); lineTo(a, y) } }
+            dedo.cancelar()
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 180)).build(), null, principal)
         }
     }
 
@@ -531,29 +486,6 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         } catch (_: Exception) {}
     }
 
-    // ───────────────────────── apps e tela inicial ─────────────────────────
-
-    private fun ehApp(p: String) = p != SYSTEMUI && p != "android" && p !in inicio
-
-    /** O app da tela inicial (é ele que mostra os apps abertos na maioria dos celulares). */
-    private fun pacotesTelaInicial(): Set<String> {
-        val casa = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val s = HashSet<String>()
-        try {
-            packageManager.resolveActivity(casa, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-                ?.let { if (it != "android") s += it }
-            for (r in packageManager.queryIntentActivities(casa, 0)) {
-                val p = r.activityInfo.packageName
-                if (p != "com.android.settings" && p != "android") s += p
-            }
-        } catch (e: Exception) { Log.w(TAG, "tela inicial", e) }
-        // apps que fazem parte da tela inicial / da tela de apps abertos em celulares comuns
-        s += listOf("com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.google.android.googlequicksearchbox",
-            "com.sec.android.app.launcher", "com.miui.home", "com.mi.android.globallauncher", "com.motorola.launcher3",
-            "com.huawei.android.launcher", "com.oppo.launcher", "net.oneplus.launcher", "com.transsion.hilauncher")
-        return s
-    }
-
     // ───────────────────────── teste automático (só o computador ligado por cabo consegue mandar) ─────────────────────────
 
     private val receptorTeste = object : BroadcastReceiver() {
@@ -562,7 +494,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
             when (i?.getStringExtra("acao")) {
                 "ligar" -> ligar()
                 "recentes" -> recentes()
-                "voltar" -> voltarAoApp()
+                "virar" -> virarTela(t.y * 0.5f, true)
                 "toque" -> toque(t.x / 2f, t.y * 0.45f)
                 "volume" -> volume(1)
                 "volume_menos" -> volume(-1)
@@ -572,10 +504,8 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                     for (k in 1..20) principal.postDelayed({ dedo.mover(x, y0 - k * t.y * 0.025f) }, k * 35L)
                     principal.postDelayed({ dedo.subir() }, 800)
                 }
-                "estado" -> Log.i(TAG, "estado: atual=$pacoteAtual ultimo=$ultimoApp voltar=$appParaVoltar " +
-                    "emRecentes=$emRecentes inicio=$inicio ligado=$ligado")
             }
-            Log.i(TAG, "teste: ${i?.getStringExtra("acao")} atual=$pacoteAtual")
+            Log.i(TAG, "teste: ${i?.getStringExtra("acao")}")
         }
     }
 

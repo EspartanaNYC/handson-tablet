@@ -19,12 +19,12 @@ Baixe no celular: **https://github.com/EspartanaNYC/handson-tablet/releases/down
 |---|---|
 | ☝️ Indicador apontando | Move o cursor, como um mouse: devagar = preciso, rápido = vai longe |
 | 🤏 Polegar + indicador (encosta e solta) | Clique · segurar = toque longo · segurar e mover = arrastar |
-| ✌️ Indicador + dedo do meio | Rolar, como a roda do mouse apertada: a página acompanha a mão |
+| ✌️ Indicador + dedo do meio | Rolar: para cima/baixo a página acompanha a mão · passada rápida para o lado vira a tela |
 | 🤙 Só o mindinho | Volume: suba a mão = mais alto, desça a mão = mais baixo |
-| ✊ Fechar a mão | Mostra todos os apps abertos |
-| 🖐 Abrir a mão (depois de fechar) | Volta para o app em que você estava |
+| 🖐 Mão aberta (segure um instante) | Mostra todos os apps abertos |
+| ✊ Fechar a mão | Pausa a leitura das mãos · fechar de novo = volta a ler |
 
-Na tela de apps abertos, para ir para **outro** app: aponte com o indicador e clique nele.
+Na tela de apps abertos, para voltar ou trocar de app: aponte com o indicador e clique nele.
 
 Funciona com a mão de uns 20 cm até cerca de 1 metro da câmera: os movimentos são medidos pelo tamanho da sua mão,
 então o mesmo gesto rende igual perto ou longe. Se o cursor chegar na borda, recolha a mão e continue (como um mouse).
