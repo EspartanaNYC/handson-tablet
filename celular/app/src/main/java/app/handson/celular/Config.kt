@@ -34,3 +34,4 @@ val GUIA_GESTOS = listOf(
     CartaoGesto("🤙", "Só o mindinho", "Volume", "Suba a mão = mais alto · desça a mão = mais baixo"),
     CartaoGesto("🖐", "Mão aberta (segure um instante)", "Mostrar os apps abertos", "Para voltar ou trocar de app: aponte e clique nele"),
     CartaoGesto("✊", "Fechar a mão", "Pausar a leitura", "Feche a mão de novo para o HandsOn voltar a ler"),
+)
