@@ -32,6 +32,11 @@ import android.util.Log
 import android.util.Size
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -251,7 +256,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
             .setNumHands(1)
             .setMinHandDetectionConfidence(0.4f)       // acha a mão pequena (longe da câmera)
             .setMinHandPresenceConfidence(0.4f)
-            .setMinTrackingConfidence(0.4f)
+            .setMinTrackingConfidence(0.5f)
             .setRunningMode(RunningMode.VIDEO)
             .build()
         val novo = try {
@@ -273,7 +278,7 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
             if (!ligado) return@addListener
             try {
                 val provedor = futuro.get()
-                val a = ImageAnalysis.Builder()
+                val construtor = ImageAnalysis.Builder()
                     .setResolutionSelector(
                         ResolutionSelector.Builder().setResolutionStrategy(
                             ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
@@ -282,7 +287,8 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setTargetRotation(rotacaoTela())
-                    .build()
+                pedir30Quadros(provedor, construtor)
+                val a = construtor.build()
                 a.setAnalyzer(executor!!) { img -> analisarQuadro(img) }
                 provedor.unbindAll()
                 provedor.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, a)
@@ -293,6 +299,24 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 desligar()
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    /**
+     * Com pouca luz, a câmera da frente costuma cair para ~15 quadros por segundo (atraso e tremido).
+     * Pede a faixa mais rápida que ela aceita, até 30 quadros fixos.
+     */
+    @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
+    private fun pedir30Quadros(provedor: ProcessCameraProvider, construtor: ImageAnalysis.Builder) {
+        try {
+            val info = provedor.availableCameraInfos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_FRONT } ?: return
+            val faixas = Camera2CameraInfo.from(info)
+                .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return
+            val melhor = faixas.filter { it.upper in 24..30 }.maxWithOrNull(compareBy({ it.lower }, { it.upper })) ?: return
+            Camera2Interop.Extender(construtor).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, melhor)
+            Log.i(TAG, "câmera: faixa de quadros $melhor (opções: ${faixas.joinToString()})")
+        } catch (e: Throwable) {
+            Log.w(TAG, "faixa de quadros", e)
+        }
     }
 
     private fun analisarQuadro(img: ImageProxy) {
@@ -395,6 +419,15 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         enviando = false
                         pendente?.let { p -> if (!ativo || soltar) { ativo = false; pendente = null; principal.post { descer(p.x, p.y) }; return } }
+                        if (ativo && !soltar && falhas < 5) {
+                            // o sistema interrompeu no meio do arrasto: encosta de novo onde estava e continua
+                            falhas++
+                            Log.w(TAG, "toque contínuo interrompido: encostando de novo")
+                            val onde = ultimo
+                            ativo = false
+                            principal.post { descer(onde.x, onde.y) }
+                            return
+                        }
                         if (ativo && !semContinuo) {
                             Log.w(TAG, "toque contínuo cancelado: usando o modo simples neste gesto")
                             semContinuo = true

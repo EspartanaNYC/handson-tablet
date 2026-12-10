@@ -10,16 +10,17 @@ import kotlin.math.sqrt
 // ─────────────────────────────────────────────────────────────────────────────
 // O "cérebro" do HandsOn para celular: lê os 21 pontos da mão e decide o que fazer.
 //
-//   ☝️  Indicador apontando ........ move o cursor (como um mouse: anda o quanto a mão anda)
-//   🤏  Polegar + indicador ........ clique · segurar = toque longo · segurar e mover = arrastar
+//   ☝️  Indicador apontando ........ move a seta (segue o centro da palma)
+//   🤏  Polegar + indicador ........ clique · segurar = toque longo · segurar e mover a mão = arrastar
 //   ✌️  Indicador + dedo do meio ... roda do mouse apertada: para cima/baixo a página acompanha a mão;
-//                                    para o lado, vira a tela (troca de página na tela inicial)
+//                                    passada rápida para o lado vira a tela
 //   🤙  Só o mindinho .............. volume: suba a mão = mais alto, desça a mão = mais baixo
 //   🖐  Mão aberta (segurar) ........ mostra todos os apps abertos (para escolher: aponte e clique)
 //   ✊  Fechar a mão ................ pausa a leitura das mãos · fechar de novo = volta a ler
 //
-// Os movimentos são medidos em "palmas" (o tamanho da sua mão na imagem). Por isso o mesmo
-// gesto rende igual com a mão perto da câmera ou a quase um metro dela.
+// O cursor usa uma "janela" do tamanho da sua mão (medida em palmas): a mesma posição da mão é sempre
+// a mesma posição da seta (não escorrega), e o mesmo gesto rende igual com a mão perto ou longe.
+// Quando a mão passa da borda da janela, a janela vai junto (como levantar o mouse e reposicionar).
 // Não depende do Android: é testado no computador com mãos simuladas.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -39,32 +40,33 @@ interface Acoes {
 }
 
 object Ajustes {
-    var sensibilidade = 0.8            // telas (na altura) que o cursor anda quando a mão anda 1 palma, em ritmo normal
-    var suaveMin = 1.3                 // Hz: menor = cursor mais firme (mais filtrado)
+    var alcancePalmas = 1.8            // quantas palmas a mão anda (na vertical) para a seta cruzar a tela toda
+    var suaveMin = 0.6                 // Hz: menor = seta mais firme (mais filtrada)
     var rolagem = 1.5                  // telas que a página anda quando a mão anda 1 palma
-    const val SUAVE_BETA = 1.2         // quanto o filtro "solta" quando a mão anda rápido (menos atraso)
-    const val PARADO_VEL = 0.18        // palmas/s: abaixo disso a mão está "parada"
-    const val ZONA_MORTA = 0.012       // palmas: tremor menor que isso, com a mão parada, não mexe o cursor
-    const val ACEL_MIN = 0.45          // devagar = preciso...
-    const val ACEL_MAX = 2.4           // ... rápido = atravessa a tela com pouco movimento
-    const val ACEL_GANHO = 0.55
-    const val PRECISAO_FREIO = 0.85    // fechando a pinça, o cursor desacelera até 85% (o clique cai no lugar certo)
+    const val SUAVE_VEL = 0.03         // quanto o filtro "solta" quando a mão anda rápido (menos atraso)
+    const val ZONA_MORTA = 2.0         // px virtuais (maior lado da tela = 1920): tremor menor não mexe a seta
+    const val ZONA_MAX = 8.0
+    const val ANTECIPA = 0.022         // s: a seta "adianta" um pouquinho o movimento rápido (menos atraso)
     const val PULO_MAX = 1.5           // palmas num quadro: mais que isso é erro de leitura (ignora)
-    const val ESCALA_SUAVE = 0.2
+    const val ESCALA_SUAVE = 0.15
 
     const val PINCA_APERTA = 0.33
-    const val PINCA_SOLTA = 0.48
-    const val PINCA_APROXIMA = 0.75    // a partir daqui o cursor começa a frear
+    const val PINCA_SOLTA = 0.50
+    const val PINCA_FIRME = 0.75       // dedos se aproximando: a seta fica mais firme
+    const val PINCA_CONGELA = 0.45     // dedos quase encostando: a seta para de vez (o clique cai onde ela está)
     const val PINCA_FILTRO = 5.0
     const val PINCA_REACAO = 2.0
-    const val PINCA_CONFIRMA = 2
+    const val PINCA_CONFIRMA = 3       // quadros fechada para valer
+    const val PINCA_REARMA = 3         // quadros bem aberta para poder clicar de novo
+    const val PINCA_SOLTA_QUADROS = 2  // quadros aberta para soltar (um tremido não solta)
     const val PINCA_REABRIR = 0.10
     const val PINCA_PISO = 0.01
-    const val PINCA_FUNDO = 0.05
-    const val ANTES_DO_CLIQUE = 0.12   // s: o clique vai onde o cursor estava antes de fechar os dedos
-    const val FOLGA_ARRASTO = 0.06     // fração do menor lado da tela: só arrasta depois de andar isto
+    const val PINCA_FUNDO = 0.08
+    const val PINCA_CALMA = 0.15       // s com o gesto de apontar firme antes de poder clicar
+    const val PINCA_VEL_MAX = 2.0      // palmas/s: mão passando rápido não clica
+    const val ARRASTO_PALMAS = 0.12    // a mão precisa andar isto (com a pinça fechada) para virar arrasto
     const val TOQUE_LONGO = 0.55       // s segurando a pinça parada = toque longo
-    const val CLIQUE_INTERVALO = 0.15  // s mínimo entre dois cliques
+    const val CLIQUE_INTERVALO = 0.25  // s mínimo entre dois cliques
 
     const val ROLAR_INICIO = 60.0      // px: a página só começa a andar (e decide a direção) depois disso
     const val ROLAR_EIXO = 1.5         // a rolagem trava no eixo principal (só vertical ou só horizontal)
@@ -78,7 +80,6 @@ object Ajustes {
     const val RECENTES_PAUSA = 1.5     // s antes de poder abrir os apps de novo
     const val VIRAR_DISTANCIA = 0.30   // palmas para o lado para virar a tela
     const val VIRAR_PAUSA = 0.6        // s entre uma virada e a próxima
-    const val CLIQUE_TRAVA = 0.22      // s: logo depois de fechar a pinça o cursor fica travado (clique firme)
 
     const val MAO_PERTO = 0.62         // tamanho da palma na imagem
     const val MAO_LONGE = 0.045
@@ -142,11 +143,13 @@ class OneEuro(var minCorte: Double, var beta: Double, private val dCorte: Double
     private var xAnt: Double? = null
     private var dxAnt = 0.0
     private var tAnt = 0.0
+    var velocidade = 0.0
+        private set
     private fun alfa(corte: Double, dt: Double): Double {
         val tau = 1.0 / (2 * Math.PI * corte)
         return 1.0 / (1.0 + tau / dt)
     }
-    fun reset() { xAnt = null; dxAnt = 0.0 }
+    fun reset() { xAnt = null; dxAnt = 0.0; velocidade = 0.0 }
     fun filtrar(x: Double, t: Double): Double {
         val ant = xAnt
         if (ant == null) { xAnt = x; tAnt = t; return x }
@@ -156,7 +159,38 @@ class OneEuro(var minCorte: Double, var beta: Double, private val dCorte: Double
         val corte = minCorte + beta * abs(dxF)
         val xF = ant + alfa(corte, dt) * (x - ant)
         xAnt = xF; dxAnt = dxF; tAnt = t
+        velocidade = dxF
         return xF
+    }
+}
+
+/** Seta firme e rápida: filtro adaptativo, zona morta que se ajusta ao tremor e uma leve antecipação. */
+class Estabilizador {
+    private val fx = OneEuro(Ajustes.suaveMin, Ajustes.SUAVE_VEL)
+    private val fy = OneEuro(Ajustes.suaveMin, Ajustes.SUAVE_VEL)
+    private var pos: DoubleArray? = null
+    private var ruido = Ajustes.ZONA_MORTA / 1.2
+    private var vel = 0.0
+    private var tAnt = 0.0
+    fun reset() { fx.reset(); fy.reset(); pos = null }
+    /** x, y em pixels virtuais. firme = mais suave (pinça fechando / arrastando). */
+    fun filtrar(x: Double, y: Double, t: Double, firme: Boolean = false): DoubleArray {
+        val k = if (firme) 0.45 else 1.0
+        fx.minCorte = Ajustes.suaveMin * k; fy.minCorte = Ajustes.suaveMin * k
+        val a = fx.filtrar(x, t); val b = fy.filtrar(y, t)
+        val p = pos
+        if (p == null) { pos = doubleArrayOf(a, b); tAnt = t; return pos!!.copyOf() }
+        if (vel < 120) ruido += 0.04 * (hypot(x - a, y - b) - ruido)
+        val zona = limitar(1.2 * ruido, Ajustes.ZONA_MORTA, Ajustes.ZONA_MAX) * (if (firme) 1.6 else 1.0)
+        val dx = a - p[0]; val dy = b - p[1]; val d = hypot(dx, dy)
+        val dt = max(t - tAnt, 1e-3); tAnt = t
+        if (d > zona) {
+            val f = (d - zona) / d
+            p[0] += dx * f; p[1] += dy * f
+            vel = d * f / dt
+        } else vel = 0.0
+        val lead = if (vel > 250 && !firme) Ajustes.ANTECIPA else 0.0
+        return doubleArrayOf(p[0] + fx.velocidade * lead, p[1] + fy.velocidade * lead)
     }
 }
 
@@ -190,31 +224,37 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         private set
     private var candidata: String? = null
     private var candidataDesde = 0.0
+    private var poseDesde = 0.0
     private val dedosEst = BooleanArray(4)
     private val pinFiltro = OneEuro(Ajustes.PINCA_FILTRO, Ajustes.PINCA_REACAO)
     private var escalaF = 0.0
     private var ultimoT = 0.0
     private var ultimaVista = -10.0
 
-    // cursor relativo (como um mouse)
+    // seta: janela do tamanho da mão
     private val cursor = floatArrayOf(larguraTela / 2f, alturaTela / 2f)
     private val historico = ArrayDeque<Pair<Double, FloatArray>>()
-    private var curAnt: DoubleArray? = null          // centro da palma no quadro anterior
-    private val curFx = OneEuro(Ajustes.suaveMin, Ajustes.SUAVE_BETA)
-    private val curFy = OneEuro(Ajustes.suaveMin, Ajustes.SUAVE_BETA)
-    private var curQx = 0.0
-    private var curQy = 0.0                          // caminho da mão, em palmas
-    private var curS = doubleArrayOf(0.0, 0.0)       // ... filtrado
-    private var curT = 0.0
-    private val pendente = doubleArrayOf(0.0, 0.0)   // movimento pequeno guardado (zona morta)
+    private val estab = Estabilizador()
+    private var janela: DoubleArray? = null          // centro da janela (imagem, altura = 1)
+    private var reancorar = true
+    // centro da palma filtrado (para velocidade da mão e para decidir o arrasto)
+    private val palmaFx = OneEuro(3.0, 0.5)
+    private val palmaFy = OneEuro(3.0, 0.5)
+    private var palma = doubleArrayOf(0.0, 0.0)
+    private var palmaAnt: DoubleArray? = null       // centro da palma SEM filtro no quadro anterior
+    private var palmaT = 0.0
+    private var velPalma = 0.0                       // palmas por segundo
 
     // pinça / clique
     private var apertado = false
     private var armado = true
     private var quadrosFechada = 0
+    private var quadrosAberta = 0
+    private var quadrosSoltando = 0
     private var pinMin: Double? = null
     private var tApertou = 0.0
     private var pontoApertou = floatArrayOf(0f, 0f)
+    private var palmaApertou = doubleArrayOf(0.0, 0.0)
     private var modoPinca = ""                      // espera, longo ou arrasto
     private var dedoNaTela = false
     private var ultimoCliqueT = -10.0
@@ -232,7 +272,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     private var ultimaVirada = 0                    // -1 = esquerda, 1 = direita
     private var eixoDesde = 0.0
 
-    // volume, apps abertos e voltar
+    // volume, apps abertos e pausa
     private var volAnt: Double? = null
     private var volQ = 0.0
     private var volRef = 0.0
@@ -254,13 +294,15 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     // ── quadro sem mão ──
     fun semMao(t: Double) {
         painel.agora = t
-        if (t - ultimaVista < 0.25) return       // a câmera perdeu a mão por um instante
+        if (t - ultimaVista < 0.25) return       // a câmera perdeu a mão por um instante: segura tudo
         if (apertado) soltarPinca(t, cancelar = true)
         if (rolando) pararRolagem()
         painel.maoVista = false
         painel.dica = ""
         pose = null; candidata = null
-        reiniciarCursor(); pinFiltro.reset()
+        reancorar = true                          // quando a mão voltar, a seta continua de onde está
+        palmaAnt = null; palmaFx.reset(); palmaFy.reset(); velPalma = 0.0
+        pinFiltro.reset()
         escalaF = 0.0
     }
 
@@ -270,6 +312,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         painel.agora = t
         painel.maoVista = true
         escalaF = if (escalaF <= 0.0) g.escala else escalaF + Ajustes.ESCALA_SUAVE * (g.escala - escalaF)
+        medirPalma(g, t)
         g.pinI = pinFiltro.filtrar(g.pinI, t)
         dedos(g)
         painel.pinca = limitar((0.9 - g.pinI) / (0.9 - Ajustes.PINCA_APERTA), 0.0, 1.0).toFloat()
@@ -281,27 +324,42 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         }
         val antes = pose
         estabilizar(classificar(g), t)
-        if (pose != antes) mudouPose(antes, t)
+        if (pose != antes) { poseDesde = t; mudouPose(antes, t) }
         painel.pose = pose
         if (pausado) {                       // pausado: só o punho faz alguma coisa (voltar a ler)
-            reiniciarCursor()
+            reancorar = true
             if (pose == "punho") punho(t)
             return
         }
         when (pose) {
             "mouse" -> {
-                val precisao = if (apertado) 0.0
-                    else limitar((Ajustes.PINCA_APROXIMA - g.pinI) / (Ajustes.PINCA_APROXIMA - Ajustes.PINCA_APERTA), 0.0, 1.0)
-                moverCursor(g, t, precisao)
+                // dedos quase encostando (ou pinça segurada sem arrastar): a seta fica parada
+                val congela = (!apertado && g.pinI < Ajustes.PINCA_CONGELA && g.indAberto) ||
+                    (apertado && modoPinca != "arrasto")
+                val firme = apertado || g.pinI < Ajustes.PINCA_FIRME
+                moverCursor(g, t, congela, firme)
                 pinca(g, t)
             }
-            "dois" -> { reiniciarCursor(); rolar(g, t) }
-            "mindinho" -> { reiniciarCursor(); volume(g, t) }
-            "punho" -> { reiniciarCursor(); punho(t) }
-            "mao" -> { reiniciarCursor(); maoAberta(t) }
-            else -> reiniciarCursor()
+            "dois" -> { reancorar = true; rolar(g, t) }
+            "mindinho" -> { reancorar = true; volume(g, t) }
+            "punho" -> { reancorar = true; punho(t) }
+            "mao" -> { reancorar = true; maoAberta(t) }
+            else -> reancorar = true
         }
         painel.cursorX = cursor[0]; painel.cursorY = cursor[1]
+    }
+
+    /** Centro da palma filtrado (para o arrasto) e a velocidade da mão sem filtro (reage na hora). */
+    private fun medirPalma(g: Analise, t: Double) {
+        val bx = g.ancoraX * aspectoImagem; val by = g.ancoraY
+        val ant = palmaAnt
+        if (ant != null) {
+            val dt = max(t - palmaT, 1e-3)
+            val v = hypot(bx - ant[0], by - ant[1]) / max(escalaF, 1e-4) / dt
+            if (v < Ajustes.PULO_MAX * 30) velPalma += 0.5 * (v - velPalma)
+        }
+        palmaAnt = doubleArrayOf(bx, by); palmaT = t
+        palma = doubleArrayOf(palmaFx.filtrar(bx, t), palmaFy.filtrar(by, t))
     }
 
     private fun mudouPose(antes: String?, t: Double) {
@@ -312,6 +370,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             "punho" -> punhoFeito = false
             "mao" -> maoFeita = false
             "dois" -> { rolRef = null; rolAnt = null; rolQ[0] = 0.0; rolQ[1] = 0.0; rolX.reset(); rolY.reset(); rolHist.clear() }
+            "mouse" -> { quadrosFechada = 0 }
         }
     }
 
@@ -346,95 +405,74 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         if (nova != pose && (imediato || t - candidataDesde >= (POSE_TEMPO[nova] ?: 0.1))) pose = nova
     }
 
-    // ── cursor: anda o quanto a mão anda (em palmas), com aceleração de mouse e filtro de tremor ──
-    private fun reiniciarCursor() {
-        curAnt = null
-        pendente[0] = 0.0; pendente[1] = 0.0
-    }
-
-    private fun moverCursor(g: Analise, t: Double, precisao: Double) {
+    // ── seta: a posição da palma dentro de uma janela do tamanho da mão ──
+    private fun moverCursor(g: Analise, t: Double, congela: Boolean, firme: Boolean) {
         val ax = g.ancoraX * aspectoImagem; val ay = g.ancoraY
         val e = max(escalaF, 1e-4)
-        val ant = curAnt
-        curAnt = doubleArrayOf(ax, ay)
-        if (ant == null) {                          // a mão (re)apareceu: o cursor continua onde estava
-            curQx = 0.0; curQy = 0.0
-            curFx.reset(); curFy.reset(); curFx.filtrar(0.0, t); curFy.filtrar(0.0, t)
-            curS = doubleArrayOf(0.0, 0.0); curT = t
-            return
+        val hh = Ajustes.alcancePalmas * e / 2                      // meia altura da janela
+        val hw = hh * larguraTela / max(alturaTela, 1)              // meia largura (mesmo formato da tela)
+        var jan = janela
+        if (jan == null || reancorar) {
+            // a mão (re)apareceu ou a seta estava parada: a palma de agora fica exatamente onde a seta está
+            val u = cursor[0].toDouble() / max(larguraTela, 1); val v = cursor[1].toDouble() / max(alturaTela, 1)
+            jan = doubleArrayOf(ax - (u - 0.5) * 2 * hw, ay - (v - 0.5) * 2 * hh)
+            janela = jan
+            estab.reset()
+            reancorar = false
         }
-        val dqx = (ax - ant[0]) / e; val dqy = (ay - ant[1]) / e
-        if (hypot(dqx, dqy) > Ajustes.PULO_MAX) return       // leitura errada: ignora este quadro
-        if (apertado && t - tApertou < Ajustes.CLIQUE_TRAVA) {
-            // acabou de fechar a pinça: cursor travado (o tremido de fechar os dedos não vira arrasto)
-            curFx.reset(); curFy.reset(); curFx.filtrar(curQx, t); curFy.filtrar(curQy, t)
-            curS = doubleArrayOf(curQx, curQy); curT = t
-            pendente[0] = 0.0; pendente[1] = 0.0
-            return
-        }
-        curQx += dqx; curQy += dqy
-        val k = if (apertado) 0.5 else 1.0 - 0.5 * precisao   // mais firme na pinça
-        curFx.minCorte = Ajustes.suaveMin * k; curFy.minCorte = Ajustes.suaveMin * k
-        val sx = curFx.filtrar(curQx, t); val sy = curFy.filtrar(curQy, t)
-        var ddx = sx - curS[0]; var ddy = sy - curS[1]
-        curS = doubleArrayOf(sx, sy)
-        val dt = max(t - curT, 1e-3); curT = t
-        val vel = hypot(ddx, ddy) / dt
-        if (vel < Ajustes.PARADO_VEL) {
-            // mão parada: só mexe quando o deslocamento passa da zona morta (tremor não mexe o cursor)
-            pendente[0] += ddx; pendente[1] += ddy
-            if (hypot(pendente[0], pendente[1]) < Ajustes.ZONA_MORTA) return
-            ddx = pendente[0]; ddy = pendente[1]
-        } else {
-            ddx += pendente[0]; ddy += pendente[1]
-        }
-        pendente[0] = 0.0; pendente[1] = 0.0
-        val acel = limitar(Ajustes.ACEL_MIN + Ajustes.ACEL_GANHO * vel, Ajustes.ACEL_MIN, Ajustes.ACEL_MAX)
-        val ganho = alturaTela * Ajustes.sensibilidade * acel * (1 - Ajustes.PRECISAO_FREIO * precisao)
-        cursor[0] = limitar(cursor[0] + ddx * ganho, 0.0, larguraTela - 1.0).toFloat()
-        cursor[1] = limitar(cursor[1] + ddy * ganho, 0.0, alturaTela - 1.0).toFloat()
+        // a mão passou da borda: a janela vai junto (a seta fica na borda da tela)
+        if (ax > jan[0] + hw) jan[0] = ax - hw
+        if (ax < jan[0] - hw) jan[0] = ax + hw
+        if (ay > jan[1] + hh) jan[1] = ay - hh
+        if (ay < jan[1] - hh) jan[1] = ay + hh
+        if (congela) { reancorar = true; return }
+        val u = 0.5 + (ax - jan[0]) / (2 * hw)
+        val v = 0.5 + (ay - jan[1]) / (2 * hh)
+        val escala = 1920.0 / max(max(larguraTela, alturaTela), 1)
+        val s = estab.filtrar(u * larguraTela * escala, v * alturaTela * escala, t, firme)
+        cursor[0] = limitar(s[0] / escala, 0.0, larguraTela - 1.0).toFloat()
+        cursor[1] = limitar(s[1] / escala, 0.0, alturaTela - 1.0).toFloat()
         historico.addLast(t to cursor.copyOf())
         while (historico.isNotEmpty() && t - historico.first().first > 0.4) historico.removeFirst()
     }
 
-    /** Onde o cursor estava pouco antes de fechar os dedos (fechar a pinça mexe um pouquinho a mão). */
-    private fun posicaoAntes(t: Double): FloatArray {
-        for ((tt, p) in historico) if (t - tt <= Ajustes.ANTES_DO_CLIQUE) return p.copyOf()
-        return cursor.copyOf()
-    }
-
-    // ── pinça: encostar e soltar = clique; segurar = toque longo; segurar e mover = arrastar ──
+    // ── pinça: encostar e soltar = clique; segurar = toque longo; segurar e mover a mão = arrastar ──
     private fun pinca(g: Analise, t: Double) {
         val pin = g.pinI
         if (!apertado) {
-            if (pin > Ajustes.PINCA_SOLTA) armado = true
+            quadrosAberta = if (pin > Ajustes.PINCA_SOLTA) quadrosAberta + 1 else 0
+            if (quadrosAberta >= Ajustes.PINCA_REARMA) armado = true
             val fechada = pin < Ajustes.PINCA_APERTA && g.indAberto
             quadrosFechada = if (fechada) quadrosFechada + 1 else 0
-            val confirmada = quadrosFechada >= Ajustes.PINCA_CONFIRMA + 1 ||
-                (quadrosFechada >= Ajustes.PINCA_CONFIRMA && pin < Ajustes.PINCA_APERTA - Ajustes.PINCA_FUNDO)
-            if (armado && confirmada && t - ultimoCliqueT > Ajustes.CLIQUE_INTERVALO) {
+            val confirmada = quadrosFechada >= Ajustes.PINCA_CONFIRMA ||
+                (quadrosFechada >= Ajustes.PINCA_CONFIRMA - 1 && pin < Ajustes.PINCA_APERTA - Ajustes.PINCA_FUNDO)
+            // só vale com o gesto de apontar já firme e a mão sem passar correndo
+            val calma = t - poseDesde >= Ajustes.PINCA_CALMA && velPalma < Ajustes.PINCA_VEL_MAX
+            if (armado && confirmada && calma && t - ultimoCliqueT > Ajustes.CLIQUE_INTERVALO) {
                 apertado = true; armado = false
                 painel.apertado = true
                 tApertou = t; pinMin = pin
-                pontoApertou = posicaoAntes(t)
+                pontoApertou = cursor.copyOf()        // a seta estava parada desde que os dedos se aproximaram
+                palmaApertou = palma.copyOf()
                 modoPinca = "espera"
+                quadrosSoltando = 0
                 acoes.som("clique")
             }
             return
         }
         pinMin = min(pinMin ?: pin, pin)
-        val d = hypot((cursor[0] - pontoApertou[0]).toDouble(), (cursor[1] - pontoApertou[1]).toDouble())
-        val folga = Ajustes.FOLGA_ARRASTO * min(larguraTela, alturaTela)
+        val andou = hypot(palma[0] - palmaApertou[0], palma[1] - palmaApertou[1]) / max(escalaF, 1e-4)
         when (modoPinca) {
-            "espera" -> if (d > folga) {
+            "espera" -> if (andou > Ajustes.ARRASTO_PALMAS) {
                 encostar(); modoPinca = "arrasto"; moverDedo()
             } else if (t - tApertou > Ajustes.TOQUE_LONGO) {
                 encostar(); modoPinca = "longo"; avisar("Toque longo", t)
             }
-            "longo" -> if (d > folga) { modoPinca = "arrasto"; moverDedo() }
+            "longo" -> if (andou > Ajustes.ARRASTO_PALMAS) { modoPinca = "arrasto"; moverDedo() }
             "arrasto" -> moverDedo()
         }
-        if (pin > limiteSoltar()) soltarPinca(t)
+        quadrosSoltando = if (pin > limiteSoltar()) quadrosSoltando + 1 else 0
+        if (quadrosSoltando >= Ajustes.PINCA_SOLTA_QUADROS) soltarPinca(t)
     }
 
     private fun encostar() {
@@ -454,8 +492,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         apertado = false
         painel.apertado = false
         pinMin = null
-        armado = true
-        quadrosFechada = 0
+        quadrosFechada = 0; quadrosAberta = 0; quadrosSoltando = 0
         if (dedoNaTela) {
             acoes.dedoSubir()
             dedoNaTela = false
@@ -467,6 +504,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         }
         modoPinca = ""
         ultimoCliqueT = t
+        reancorar = true
     }
 
     // ── indicador + dedo do meio: roda apertada; o dedo virtual arrasta a página junto com a mão ──

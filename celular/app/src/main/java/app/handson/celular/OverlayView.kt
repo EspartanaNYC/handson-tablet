@@ -39,7 +39,14 @@ class OverlayView(context: Context) : View(context) {
         if (p.pausado) {
             pilula(c, "⏸  HandsOn pausado · feche a mão para voltar", cx, 64 * dp, OURO_CLARO, 15f)
         } else {
-            if (p.maoVista && p.cursorX >= 0) desenharCursor(c, p, agora)
+            if (p.cursorX >= 0) {
+                // como um mouse de verdade, a seta não some: sem mão na câmera ela fica apagadinha
+                if (!p.maoVista) c.saveLayerAlpha(null, 110)
+                desenharCursor(c, p, agora)
+                if (!p.maoVista) c.restore()
+            }
+            if (p.maoVista && p.fps > 0.5f && p.fps < 17f)
+                pilula(c, "Pouca luz: leitura lenta (${p.fps.toInt()} quadros/s)", cx, height - 104 * dp + onde[1], OURO_CLARO, 13f)
             if (agora < p.avisoAte && p.aviso.isNotEmpty()) pilula(c, p.aviso, cx, 64 * dp, OURO, 17f)
             if (p.dica.isNotEmpty() && p.maoVista) pilula(c, p.dica, cx, height - 60 * dp + onde[1], Color.WHITE, 14f)
         }

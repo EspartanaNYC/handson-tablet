@@ -16,9 +16,9 @@ object Config {
     /** Copia os ajustes para o leitor de gestos. */
     fun aplicar(p: SharedPreferences) {
         val a = p.getFloat(ALCANCE, 0.5f).toDouble()
-        Ajustes.sensibilidade = 0.45 + 0.7 * a          // padrão 0,8 tela por palma
+        Ajustes.alcancePalmas = 2.5 - 1.4 * a          // padrão 1,8 palma para cruzar a tela
         val f = p.getFloat(FIRMEZA, 0.5f).toDouble()
-        Ajustes.suaveMin = 2.1 - 1.6 * f                  // padrão 1,3 Hz
+        Ajustes.suaveMin = 0.95 - 0.7 * f                 // padrão 0,6 Hz
         val r = p.getFloat(ROLAGEM, 0.5f).toDouble()
         Ajustes.rolagem = 0.8 + 1.4 * r                   // padrão 1,5 tela por palma
     }
@@ -28,8 +28,8 @@ object Config {
 data class CartaoGesto(val icone: String, val gesto: String, val faz: String, val dica: String)
 
 val GUIA_GESTOS = listOf(
-    CartaoGesto("☝️", "Indicador apontando", "Mover o cursor", "Funciona como um mouse: devagar = preciso, rápido = vai longe"),
-    CartaoGesto("🤏", "Polegar + indicador", "Clique", "Encoste e solte · segure = toque longo · segure e mova = arrastar"),
+    CartaoGesto("☝️", "Indicador apontando", "Mover o cursor", "A seta segue o centro da palma: a mesma posição da mão é sempre o mesmo lugar da tela"),
+    CartaoGesto("🤏", "Polegar + indicador", "Clique", "Encoste e solte · segure = toque longo · segure e mova a mão = arrastar"),
     CartaoGesto("✌️", "Indicador + dedo do meio", "Rolar · virar a tela", "Para cima/baixo a página acompanha a mão · passada rápida para o lado troca de tela"),
     CartaoGesto("🤙", "Só o mindinho", "Volume", "Suba a mão = mais alto · desça a mão = mais baixo"),
     CartaoGesto("🖐", "Mão aberta (segure um instante)", "Mostrar os apps abertos", "Para voltar ou trocar de app: aponte e clique nele"),

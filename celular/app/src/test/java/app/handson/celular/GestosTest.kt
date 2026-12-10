@@ -104,7 +104,7 @@ class GestosTest {
 
     @Before
     fun preparar() {
-        Ajustes.sensibilidade = 0.8; Ajustes.suaveMin = 1.3; Ajustes.rolagem = 1.5
+        Ajustes.alcancePalmas = 1.8; Ajustes.suaveMin = 0.6; Ajustes.rolagem = 1.5
         ESCALA = 2.2
         acoes = Gravador()
         leitor = Leitor(acoes, 1080, 2400)
@@ -171,6 +171,37 @@ class GestosTest {
         assertTrue("o dedo devia acompanhar a mão: ${acoes.eventos}", acoes.conta("mover") >= 5)
         assertEquals("subir", acoes.eventos.last())
         assertEquals(0, acoes.conta("toque"))
+    }
+
+    @Test
+    fun maoVoltaAoMesmoLugarESetaTambem() {
+        filmar(0.5) { apontar(0.5, 0.5) }
+        val x0 = leitor.painel.cursorX; val y0 = leitor.painel.cursorY
+        // passeia com a mão (devagar e rápido) e volta para o mesmo lugar
+        filmar(0.6) { k -> apontar(0.5 + 0.06 * k, 0.5 + 0.05 * k) }
+        filmar(0.3) { k -> apontar(0.56 - 0.10 * k, 0.55 - 0.09 * k) }
+        filmar(0.8) { k -> apontar(0.46 + 0.04 * k, 0.46 + 0.04 * k) }
+        filmar(0.8) { apontar(0.5, 0.5) }
+        val erro = kotlin.math.hypot((leitor.painel.cursorX - x0).toDouble(), (leitor.painel.cursorY - y0).toDouble())
+        assertTrue("a seta não voltou para o mesmo lugar: ficou a $erro px", erro < 16)
+    }
+
+    @Test
+    fun maoPassandoRapidoComDedosSeTocandoNaoClica() {
+        filmar(0.5) { apontar(0.4, 0.5) }
+        filmar(0.25) { k -> pinca(0.4 + 0.2 * k, 0.5) }           // a mão passa correndo com os dedos encostando
+        filmar(0.4) { apontar(0.6, 0.5) }
+        assertEquals(0, acoes.conta("toque"))
+    }
+
+    @Test
+    fun pincaTremidaNaoDaDoisCliques() {
+        filmar(0.5) { apontar() }
+        // pinça segurada, mas a leitura "pisca" aberta num quadro a cada quatro
+        var n = 0
+        filmar(0.5) { n++; if (n % 4 == 0) mao(Dedo.PINCA, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.DOBRADO) else pinca() }
+        filmar(0.5) { apontar() }
+        assertEquals(listOf("toque"), acoes.eventos)
     }
 
     @Test
