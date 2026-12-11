@@ -21,8 +21,10 @@ Baixe no celular: **https://github.com/EspartanaNYC/handson-tablet/releases/down
 | 🤏 Polegar + indicador (encosta e solta) | Clique · segurar = toque longo · segurar e mover = arrastar |
 | ✌️ Indicador + dedo do meio | Rolar: para cima/baixo a página acompanha a mão · passada rápida para o lado vira a tela |
 | 🤙 Só o mindinho | Volume: suba a mão = mais alto, desça a mão = mais baixo |
-| 🖐 Mão aberta (segure um instante) | Mostra todos os apps abertos |
+| 🖐 Mão aberta parada (segure um instante) | Mostra todos os apps abertos |
+| 👋 Mão aberta passando para o lado | Pula música: da esquerda para a direita = próxima, ao contrário = anterior |
 | ✊ Fechar a mão | Pausa a leitura das mãos · fechar de novo = volta a ler |
+| 👍 Joia | Abre o YouTube Music |
 
 Na tela de apps abertos, para voltar ou trocar de app: aponte com o indicador e clique nele.
 

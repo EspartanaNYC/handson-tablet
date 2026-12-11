@@ -24,12 +24,14 @@ import android.graphics.Point
 import android.graphics.PointF
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.hardware.camera2.CameraCharacteristics
@@ -506,6 +508,33 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
         }
     }
 
+    /** Próxima / anterior no app que estiver tocando música (Spotify, YouTube Music...). */
+    override fun musica(proxima: Boolean) {
+        principal.post {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            val tecla = if (proxima) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, tecla))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, tecla))
+        }
+    }
+
+    /** Abre o YouTube Music; se não estiver instalado, abre a página dele na Play Store. */
+    override fun abrirMusica() {
+        principal.post {
+            val pacote = "com.google.android.apps.youtube.music"
+            val abrir = packageManager.getLaunchIntentForPackage(pacote)
+                ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pacote"))
+            try {
+                startActivity(abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pacote"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e2: Exception) { Log.w(TAG, "abrir YouTube Music", e2) }
+            }
+        }
+    }
+
     override fun som(nome: String) {
         if (!prefs.getBoolean(Config.SONS, true)) return
         val t = tom ?: return
@@ -529,6 +558,8 @@ class HandsOnService : AccessibilityService(), LifecycleOwner, Acoes,
                 "recentes" -> recentes()
                 "virar" -> virarTela(t.y * 0.5f, true)
                 "virar_dir" -> virarTela(t.y * 0.5f, false)
+                "musica" -> musica(true)
+                "joia" -> abrirMusica()
                 "toque" -> toque(t.x / 2f, t.y * 0.45f)
                 "volume" -> volume(1)
                 "volume_menos" -> volume(-1)

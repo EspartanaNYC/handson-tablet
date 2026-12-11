@@ -15,8 +15,10 @@ import kotlin.math.sqrt
 //   ✌️  Indicador + dedo do meio ... roda do mouse apertada: para cima/baixo a página acompanha a mão;
 //                                    passada rápida para o lado vira a tela
 //   🤙  Só o mindinho .............. volume: suba a mão = mais alto, desça a mão = mais baixo
-//   🖐  Mão aberta (segurar) ........ mostra todos os apps abertos (para escolher: aponte e clique)
+//   🖐  Mão aberta (segurar parada) . mostra todos os apps abertos (para escolher: aponte e clique)
+//   🖐→ Mão aberta passando ......... da esquerda para a direita = próxima música; ao contrário = anterior
 //   ✊  Fechar a mão ................ pausa a leitura das mãos · fechar de novo = volta a ler
+//   👍  Joia ........................ abre o YouTube Music
 //
 // O cursor usa uma "janela" do tamanho da sua mão (medida em palmas): a mesma posição da mão é sempre
 // a mesma posição da seta (não escorrega), e o mesmo gesto rende igual com a mão perto ou longe.
@@ -36,6 +38,8 @@ interface Acoes {
     fun volume(degraus: Int)                      // > 0 aumenta, < 0 diminui
     fun recentes()                                // mostra os apps abertos
     fun virarTela(y: Float, paraEsquerda: Boolean) // passada rápida para o lado (próxima / anterior tela)
+    fun musica(proxima: Boolean)                  // pula para a próxima / volta para a música anterior
+    fun abrirMusica()                             // abre o YouTube Music
     fun som(nome: String)
 }
 
@@ -81,13 +85,19 @@ object Ajustes {
     const val VIRAR_DISTANCIA = 0.30   // palmas para o lado para virar a tela
     const val VIRAR_PAUSA = 0.6        // s entre uma virada e a próxima
 
+    const val MUSICA_DISTANCIA = 0.7   // palmas que a mão aberta precisa passar para o lado...
+    const val MUSICA_TEMPO = 0.45      // ... dentro deste tempo (s): passada rápida, não mão andando devagar
+    const val MUSICA_PAUSA = 0.8       // s entre um pulo de música e o próximo
+    const val MUSICA_VOLTA = 1.2       // s em que a mão voltando ao meio não pula no sentido contrário
+    const val MAO_PARADA_VEL = 0.6     // palmas/s: abaixo disso a mão aberta está "parada" (apps abertos)
+
     const val MAO_PERTO = 0.62         // tamanho da palma na imagem
     const val MAO_LONGE = 0.045
 }
 
 /** Quanto tempo cada gesto precisa ficar firme para valer (evita disparar no meio de uma troca). */
 val POSE_TEMPO = mapOf(
-    "mouse" to 0.04, "dois" to 0.12, "mindinho" to 0.15, "punho" to 0.35, "mao" to 0.45
+    "mouse" to 0.04, "dois" to 0.12, "mindinho" to 0.15, "punho" to 0.35, "mao" to 0.45, "joia" to 0.35
 )
 
 fun limitar(v: Double, lo: Double, hi: Double) = if (v < lo) lo else if (v > hi) hi else v
@@ -112,6 +122,7 @@ class Analise(
     var pinI: Double,                // distância polegar–indicador (em "palmas")
     val escala: Double,              // tamanho da palma na imagem (fração da altura), pouco sensível a girar a mão
     val naBorda: Boolean,            // parte da mão saindo da imagem
+    val polegarJoia: Boolean = false, // polegar esticado, longe dos dedos e apontando para cima (👍)
 ) {
     var esticados = BooleanArray(4)
 }
@@ -136,7 +147,15 @@ fun analisar(img: List<P3>, q: List<P3>, aspecto: Double): Analise {
     val escala = max(dImg(0, 9), 1.25 * dImg(5, 17)).let { if (it < 1e-4) 1e-4 else it }
     val naBorda = img.any { it.x < 0.01 || it.x > 0.99 || it.y < 0.01 || it.y > 0.99 }
     val pin = d3(q[4], q[8]) / palma
-    return Analise(img, ax, ay, curvas, bases, fechados, abertos[0], pin, escala, naBorda)
+    // joia: polegar reto, bem longe dos dedos dobrados e apontando para cima na imagem
+    val polegarReto = dobra(1, 2, 3) < 45 && dobra(2, 3, 4) < 40
+    val polegarLonge = d3(q[4], q[6]) / palma > 0.7
+    val px = (img[4].x - img[2].x) * aspecto; val py = img[4].y - img[2].y
+    val comp = hypot(px, py)
+    val paraCima = py < 0 && -py > 0.75 * comp && comp > 0.3 * escala &&
+        (5..20).all { img[4].y < img[it].y }
+    return Analise(img, ax, ay, curvas, bases, fechados, abertos[0], pin, escala, naBorda,
+        polegarReto && polegarLonge && paraCima)
 }
 
 class OneEuro(var minCorte: Double, var beta: Double, private val dCorte: Double = 1.0) {
@@ -280,6 +299,13 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
     private var recentesEm = -100.0
     private var maoFeita = false
     private var viradaEm = -10.0
+    private val maoHist = ArrayDeque<Triple<Double, Double, Double>>()   // mão aberta: (tempo, x, y)
+    private var quadrosSemMaoAberta = 0
+    private var musicaEm = -10.0
+    private var ultimaMusica = 0                    // 1 = próxima, -1 = anterior
+    private var maoParadaDesde = -1.0
+    private var joiaFeita = false
+    private var joiaEm = -10.0
     var pausado = false
         private set
 
@@ -323,7 +349,8 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             else -> ""
         }
         val antes = pose
-        estabilizar(classificar(g), t)
+        val bruta = classificar(g)
+        estabilizar(bruta, t)
         if (pose != antes) { poseDesde = t; mudouPose(antes, t) }
         painel.pose = pose
         if (pausado) {                       // pausado: só o punho faz alguma coisa (voltar a ler)
@@ -331,11 +358,13 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             if (pose == "punho") punho(t)
             return
         }
+        passarMusica(g, bruta == "mao", t)
         when (pose) {
             "mouse" -> {
                 // dedos quase encostando (ou pinça segurada sem arrastar): a seta fica parada
+                // (e no meio de uma troca de gesto a seta também espera)
                 val congela = (!apertado && g.pinI < Ajustes.PINCA_CONGELA && g.indAberto) ||
-                    (apertado && modoPinca != "arrasto")
+                    (apertado && modoPinca != "arrasto") || (!apertado && candidata != "mouse")
                 val firme = apertado || g.pinI < Ajustes.PINCA_FIRME
                 moverCursor(g, t, congela, firme)
                 pinca(g, t)
@@ -344,6 +373,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             "mindinho" -> { reancorar = true; volume(g, t) }
             "punho" -> { reancorar = true; punho(t) }
             "mao" -> { reancorar = true; maoAberta(t) }
+            "joia" -> { reancorar = true; joia(t) }
             else -> reancorar = true
         }
         painel.cursorX = cursor[0]; painel.cursorY = cursor[1]
@@ -369,6 +399,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
             "mindinho" -> volAnt = null
             "punho" -> punhoFeito = false
             "mao" -> maoFeita = false
+            "joia" -> joiaFeita = false
             "dois" -> { rolRef = null; rolAnt = null; rolQ[0] = 0.0; rolQ[1] = 0.0; rolX.reset(); rolY.reset(); rolHist.clear() }
             "mouse" -> { quadrosFechada = 0 }
         }
@@ -395,6 +426,7 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         if (!e[0] && !e[1] && !e[2] && e[3]) return "mindinho"
         if (e.all { it }) return "mao"
         if (e[0] && e[1] && !e[3]) return "dois"
+        if (!e[0] && !e[1] && !e[2] && !e[3] && g.polegarJoia) return "joia"
         if (g.fechados.all { it } && !g.indAberto) return "punho"
         return "mouse"
     }
@@ -622,9 +654,47 @@ class Leitor(private val acoes: Acoes, var larguraTela: Int, var alturaTela: Int
         avisar(if (pausado) "HandsOn pausado" else "HandsOn lendo de novo", t, 1.2)
     }
 
-    // ── mão aberta segurada: apps abertos ──
+    // ── mão aberta passando para o lado: pula música ──
+    private fun passarMusica(g: Analise, aberta: Boolean, t: Double) {
+        if (!aberta) {
+            if (++quadrosSemMaoAberta >= 2) { maoHist.clear(); maoParadaDesde = -1.0 }
+            return
+        }
+        quadrosSemMaoAberta = 0
+        if (velPalma < Ajustes.MAO_PARADA_VEL) { if (maoParadaDesde < 0) maoParadaDesde = t } else maoParadaDesde = -1.0
+        val x = g.ancoraX * aspectoImagem; val y = g.ancoraY
+        maoHist.addLast(Triple(t, x, y))
+        while (maoHist.isNotEmpty() && t - maoHist.first().first > Ajustes.MUSICA_TEMPO) maoHist.removeFirst()
+        if (maoHist.size < 3 || t - musicaEm < Ajustes.MUSICA_PAUSA) return
+        val e = max(escalaF, 1e-4)
+        val dx = (x - maoHist.first().second) / e
+        val dy = (y - maoHist.first().third) / e
+        if (abs(dx) < Ajustes.MUSICA_DISTANCIA || abs(dx) < 2 * abs(dy)) return
+        // a imagem é como um espelho: mão indo para a SUA direita = x aumentando
+        val dir = if (dx > 0) 1 else -1
+        if (dir != ultimaMusica && t - musicaEm < Ajustes.MUSICA_VOLTA) return   // é a mão voltando
+        acoes.musica(dir > 0)
+        acoes.som("tique")
+        avisar(if (dir > 0) "⏭  Próxima música" else "⏮  Música anterior", t)
+        musicaEm = t; ultimaMusica = dir
+        maoHist.clear(); maoParadaDesde = -1.0
+    }
+
+    // ── joia: abre o YouTube Music ──
+    private fun joia(t: Double) {
+        if (joiaFeita) return
+        joiaFeita = true
+        if (t - joiaEm < 2.0) return
+        joiaEm = t
+        acoes.abrirMusica()
+        acoes.som("volta")
+        avisar("👍  Abrindo o YouTube Music", t, 1.2)
+    }
+
+    // ── mão aberta segurada (parada): apps abertos ──
     private fun maoAberta(t: Double) {
-        if (maoFeita) return
+        // só com a mão aberta PARADA um instante (mão passando para o lado é pular música)
+        if (maoFeita || maoParadaDesde < 0 || t - maoParadaDesde < POSE_TEMPO.getValue("mao") || t - musicaEm < 0.6) return
         maoFeita = true
         if (t - recentesEm < Ajustes.RECENTES_PAUSA) return
         recentesEm = t

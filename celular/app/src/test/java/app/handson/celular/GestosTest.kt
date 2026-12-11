@@ -16,13 +16,14 @@ import kotlin.math.sqrt
 class GestosTest {
 
     enum class Dedo { ESTICADO, DOBRADO, PINCA }
-    enum class Polegar { DOBRADO, ABERTO, PINCA }
+    enum class Polegar { DOBRADO, ABERTO, PINCA, JOIA }
 
     private var ESCALA = 2.2          // metros -> fração da imagem (palma ocupa ~20% da altura); menor = mão mais longe
     private val ASPECTO = 0.75        // imagem em pé (480 x 640)
 
     /** Monta os 21 pontos da mão (imagem e mundo). (cx, cy) = onde fica o centro da palma na imagem. */
-    private fun mao(ind: Dedo, med: Dedo, anel: Dedo, min: Dedo, pol: Polegar, cx: Double = 0.5, cy: Double = 0.5): Analise {
+    private fun mao(ind: Dedo, med: Dedo, anel: Dedo, min: Dedo, pol: Polegar, cx: Double = 0.5, cy: Double = 0.5,
+                    deLado: Boolean = false): Analise {
         val q = arrayOfNulls<DoubleArray>(21)
         q[0] = doubleArrayOf(0.0, 0.0, 0.0)
         val bases = listOf(doubleArrayOf(-0.025, -0.085, 0.0), doubleArrayOf(-0.003, -0.09, 0.0),
@@ -57,6 +58,10 @@ class GestosTest {
                 q[2] = doubleArrayOf(-0.035, -0.045, -0.01); q[3] = doubleArrayOf(-0.025, -0.06, -0.025)
                 q[4] = doubleArrayOf(-0.01, -0.065, -0.035)
             }
+            Polegar.JOIA -> {      // polegar esticado para o lado do corpo (com a mão de lado, fica para cima)
+                q[2] = doubleArrayOf(-0.045, -0.035, 0.0); q[3] = doubleArrayOf(-0.07, -0.04, 0.0)
+                q[4] = doubleArrayOf(-0.095, -0.045, 0.0)
+            }
             Polegar.ABERTO -> {
                 q[2] = doubleArrayOf(-0.045, -0.04, 0.0); q[3] = doubleArrayOf(-0.065, -0.052, 0.0)
                 q[4] = doubleArrayOf(-0.082, -0.062, 0.0)
@@ -68,7 +73,8 @@ class GestosTest {
                 q[3] = doubleArrayOf((q[2]!![0] + q[4]!![0]) / 2 - 0.01, (q[2]!![1] + q[4]!![1]) / 2, (q[2]!![2] + q[4]!![2]) / 2 - 0.005)
             }
         }
-        val mundo = q.map { P3(it!![0], it[1], it[2]) }
+        // de lado: a mão gira 90° (dedos para o lado, polegar para cima), como no joia de verdade
+        val mundo = q.map { if (deLado) P3(-it!![1], it[0], it[2]) else P3(it!![0], it[1], it[2]) }
         // centro da palma no mundo (mesmos pontos que o leitor usa)
         val ax = intArrayOf(0, 5, 9, 13, 17).sumOf { mundo[it].x } / 5
         val ay = intArrayOf(0, 5, 9, 13, 17).sumOf { mundo[it].y } / 5
@@ -82,6 +88,7 @@ class GestosTest {
     private fun mindinho(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.ESTICADO, Polegar.DOBRADO, cx, cy)
     private fun punho(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.DOBRADO, cx, cy)
     private fun maoAberta(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.ESTICADO, Dedo.ESTICADO, Dedo.ESTICADO, Dedo.ESTICADO, Polegar.ABERTO, cx, cy)
+    private fun joia(cx: Double = 0.5, cy: Double = 0.5) = mao(Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Dedo.DOBRADO, Polegar.JOIA, cx, cy, deLado = true)
 
     /** Guarda o que o leitor pediu para o celular fazer. */
     class Gravador : Acoes {
@@ -94,6 +101,8 @@ class GestosTest {
         override fun volume(degraus: Int) { repeat(kotlin.math.abs(degraus)) { eventos += if (degraus > 0) "volume+" else "volume-" } }
         override fun recentes() { eventos += "recentes" }
         override fun virarTela(y: Float, paraEsquerda: Boolean) { eventos += if (paraEsquerda) "virar<" else "virar>" }
+        override fun musica(proxima: Boolean) { eventos += if (proxima) "musica>" else "musica<" }
+        override fun abrirMusica() { eventos += "youtubeMusic" }
         override fun som(nome: String) {}
         fun conta(e: String) = eventos.count { it == e }
     }
@@ -125,7 +134,7 @@ class GestosTest {
     @Test
     fun cadaGestoEReconhecido() {
         val casos = listOf<Pair<() -> Analise, String>>({ apontar() } to "mouse", { pinca() } to "mouse",
-            { doisDedos() } to "dois", { mindinho() } to "mindinho", { punho() } to "punho", { maoAberta() } to "mao")
+            { doisDedos() } to "dois", { mindinho() } to "mindinho", { punho() } to "punho", { maoAberta() } to "mao", { joia() } to "joia")
         for ((gesto, esperado) in casos) {
             preparar()
             filmar(0.6) { gesto() }
@@ -274,6 +283,37 @@ class GestosTest {
         filmar(0.25) { pinca(0.45, 0.45) }               // escolhe um app clicando
         filmar(0.3) { apontar(0.45, 0.45) }
         assertEquals(listOf("recentes", "toque"), acoes.eventos)
+    }
+
+    @Test
+    fun maoAbertaPassandoPulaAMusica() {
+        filmar(0.3) { apontar(0.35, 0.5) }
+        filmar(0.3) { k -> maoAberta(0.35 + 0.30 * k, 0.5) }       // passa da esquerda para a direita
+        filmar(0.15) { maoAberta(0.65, 0.5) }
+        filmar(0.5) { k -> maoAberta(0.65 - 0.25 * k, 0.5) }       // a mão volta para o meio
+        filmar(0.4) { apontar(0.4, 0.5) }
+        assertEquals("pula uma vez para a frente e não volta: ${acoes.eventos}", listOf("musica>"), acoes.eventos)
+        filmar(0.6) { apontar(0.65, 0.5) }
+        filmar(0.3) { k -> maoAberta(0.65 - 0.30 * k, 0.5) }       // agora da direita para a esquerda
+        filmar(0.3) { apontar(0.35, 0.5) }
+        assertEquals(listOf("musica>", "musica<"), acoes.eventos)
+    }
+
+    @Test
+    fun maoAbertaAndandoDevagarNaoPulaMusica() {
+        filmar(0.3) { apontar(0.4, 0.5) }
+        filmar(1.5) { k -> maoAberta(0.4 + 0.30 * k, 0.5) }
+        filmar(0.3) { apontar(0.7, 0.5) }
+        assertTrue(acoes.eventos.isEmpty())
+    }
+
+    @Test
+    fun joiaAbreOYouTubeMusicSemPausar() {
+        filmar(0.3) { apontar() }
+        filmar(1.0) { joia() }
+        filmar(0.3) { apontar() }
+        assertEquals("segurando o joia: abre uma vez só", listOf("youtubeMusic"), acoes.eventos)
+        assertTrue("joia não é punho: não pode pausar", !leitor.pausado)
     }
 
     @Test

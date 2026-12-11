@@ -32,6 +32,8 @@ val GUIA_GESTOS = listOf(
     CartaoGesto("🤏", "Polegar + indicador", "Clique", "Encoste e solte · segure = toque longo · segure e mova a mão = arrastar"),
     CartaoGesto("✌️", "Indicador + dedo do meio", "Rolar · virar a tela", "Para cima/baixo a página acompanha a mão · passada rápida para o lado troca de tela"),
     CartaoGesto("🤙", "Só o mindinho", "Volume", "Suba a mão = mais alto · desça a mão = mais baixo"),
-    CartaoGesto("🖐", "Mão aberta (segure um instante)", "Mostrar os apps abertos", "Para voltar ou trocar de app: aponte e clique nele"),
+    CartaoGesto("🖐", "Mão aberta parada (segure um instante)", "Mostrar os apps abertos", "Para voltar ou trocar de app: aponte e clique nele"),
+    CartaoGesto("👋", "Mão aberta passando para o lado", "Pular música", "Da esquerda para a direita = próxima · da direita para a esquerda = anterior"),
     CartaoGesto("✊", "Fechar a mão", "Pausar a leitura", "Feche a mão de novo para o HandsOn voltar a ler"),
+    CartaoGesto("👍", "Joia", "Abrir o YouTube Music", "Polegar para cima com os outros dedos fechados"),
 )

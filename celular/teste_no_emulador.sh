@@ -51,6 +51,13 @@ echo "VIROU PARA A DIREITA: $(foco)" >> telas/apps.txt
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am start -a android.settings.SETTINGS; sleep 4
 
+# joia: abre o YouTube Music (no celular virtual ele não está instalado: abre a página da loja)
+T joia; sleep 5
+adb exec-out screencap -p > telas/07_joia.png
+echo "JOIA: $(foco)" >> telas/apps.txt
+T musica; sleep 1
+adb shell am start -a android.settings.SETTINGS; sleep 4
+
 # volume: o mindinho aumenta
 vol() { adb logcat -d -s vol.Events | tr -d '\r' | grep "level_changed STREAM_MUSIC" | tail -1 | grep -o "STREAM_MUSIC [0-9]*"; }
 V0=$(vol)
